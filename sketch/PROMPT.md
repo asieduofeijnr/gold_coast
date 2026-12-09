@@ -1,14 +1,20 @@
 # Gold Coast: AI game dev prompt
 
-> **Current job: Job 18, "Accounts and one shared town, with Nakama"**, in
-> phase two: online (details in section 8). Phase one (Jobs 1–9 and skills),
-> Job 15, and Job 16 are done. Job 17's automatic uploads to itch.io work; its
-> password-protected page, screenshots, and test on another computer are left.
-> Job 18's parts are all built: the account card, the server (on this computer
-> and online), a shared town with one clock, and cloud saves (part 5, on
-> 2026-11-13, on the `job-18` branch). Left: the by-hand test with two
-> computers (or two browsers) against the online server, then merging to main.
-> The server is on the internet (part 4), at `api.goldcoaster.ai` on a
+> **Current job: the map, "Community 11, Tema"** (agreed on 2026-12-08), on
+> the `job-map` branch: Gold Coast on real streets, the 250 m square around
+> Community 11 Station in Tema, from OpenStreetMap, at real size, and still
+> smooth in the browser. Its plan is the design board's job "map" (section 7).
+> Part 1 is done: the area's settings (`blender/map/community11.json`), the
+> data step (`blender/scripts/map_prepare.py`, with a check map) and the town
+> in Blender (`blender/scripts/build_map.py`, with check pictures in
+> `blender/map/renders/`). Next: I look at the pictures, then the game on the
+> real streets.
+> **Job 18** was merged into main on 2026-11-16, but that push's upload to
+> itch.io stopped at the tests on GitHub (they all pass on the Mac, even with
+> an empty user folder), so itch.io still has the 2026-11-11 version. Left:
+> GitHub's log of that run (it needs `gh auth login`), the fix, a new push, and
+> the by-hand test with two computers (or two browsers) against the online
+> server. The server is on the internet (part 4), at `api.goldcoaster.ai` on a
 > DigitalOcean droplet, and the game on itch.io uses it
 > (`server/production/README.md`).
 > **Planned next:** phase three, Coaster Life (Jobs 19 to 41), on the design
@@ -1343,6 +1349,18 @@ that can follow them to any computer as a cloud save.
   Coast where everyone online sees each other. It still works without the
   internet. *Test:* sign up, save on one computer, and continue on another;
   two players see each other walk around.
+
+**The map** (current, agreed on 2026-12-08). Gold Coast on real streets, before
+Coaster Life: the 250 m square around Community 11 Station in Tema, built from
+OpenStreetMap at real size (she walks 1.8 m/s and a game minute is a real
+second, so she covers 108 m in a game hour). The rest of Tema comes later, by
+trotro or taxi. It must stay smooth in the browser.
+- [ ] **The map: Community 11, Tema.** Its steps, test and question are on
+  the design board's Build plan tab (job "map", in its own part before Part 1).
+  Part 1 is done: the settings, the data step and the town in Blender, with a
+  check map and check pictures. *Test:* she can walk between all of today's
+  places on the real streets, and the speed walk holds 87 fps or more at the
+  busiest spot with the web renderer on the Mac.
 
 **Phase three: Coaster Life** (planned on 2026-10-30, with Job 18's cloud saves
 paused). The life design on the design board (`design/`, see its README) comes

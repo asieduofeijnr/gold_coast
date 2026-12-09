@@ -18,3 +18,14 @@ the models, the colors) is made for the game, in this repository.
   **PostgreSQL**, its database (PostgreSQL License). Both run from their
   official Docker images (`server/docker-compose.yml`); neither is copied into
   this repository.
+
+## Map
+
+- **OpenStreetMap** data for Tema's Community 11 and 12: the roads, and the
+  outlines of the buildings the town is built from. Map data © OpenStreetMap
+  contributors.
+  - Source: an export from https://www.openstreetmap.org (2026-11-13), in
+    `sketch/maps/map.osm`
+  - License: Open Database License (ODbL) 1.0
+    (https://www.openstreetmap.org/copyright). The game says "© OpenStreetMap
+    contributors" wherever it shows the map.

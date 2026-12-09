@@ -1,0 +1,22 @@
+{
+  "name": "community11",
+  "title": "Community 11, Tema",
+  "about": "The settings for one area of the map. map_prepare.py reads them, then build_map.py. Distances are in metres. x is east and y is north, measured from the anchor (in Godot, x is +X and y is -Z).",
+  "source": "sketch/maps/map.osm",
+  "credit": "Map data © OpenStreetMap contributors",
+  "anchor": {"name": "Community 11 Station", "osm_node": 4400503924, "lat": 5.6644575, "lon": -0.0276407},
+  "walkable": 125,
+  "margin": 40,
+  "tile": 50,
+  "seed": 11,
+  "data": "blender/map/community11_data.json",
+  "check_map": "blender/map/check_map.png",
+  "renders": "blender/map/renders",
+  "blend": "blender/map/community11.blend",
+  "cameras": {
+    "station": {"x": 0, "y": 0, "size": 20, "what": "the trotro station, at the game's usual zoom"},
+    "station_wide": {"x": 0, "y": 0, "size": 50, "what": "the same spot, zoomed out as far as the game goes"},
+    "street": {"x": -60, "y": 70, "size": 20, "what": "a street of houses north-west of the station"},
+    "overview": {"x": 0, "y": 0, "size": 0, "what": "the whole area from straight above"}
+  }
+}

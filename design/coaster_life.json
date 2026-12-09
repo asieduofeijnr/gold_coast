@@ -3387,6 +3387,11 @@
       "text": "What Jobs 1 to 18 built: the young woman's hustle in town. It becomes the 'New in town' start."
     },
     {
+      "id": "map",
+      "name": "The map",
+      "text": "Gold Coast on real streets: a piece of Tema's Community 11, from OpenStreetMap, at real size. It comes before Part 1."
+    },
+    {
       "id": "foundations",
       "name": "Part 1: Foundations",
       "text": "The game reads the design, and teaches you as you play."
@@ -3455,6 +3460,28 @@
           "madam_afriyie"
         ]
       }
+    },
+    {
+      "id": "map",
+      "number": null,
+      "part": "map",
+      "title": "The map: Community 11, Tema",
+      "status": "doing",
+      "goal": "Gold Coast on real streets: the 250 by 250 m around Community 11 Station in Tema, from OpenStreetMap, at real size, and still smooth in the browser.",
+      "builds": [
+        "The area's settings in blender/map/community11.json: the anchor (Community 11 Station), the size (250 m square), the margin of town around it, and the tiles.",
+        "blender/scripts/map_prepare.py reads sketch/maps/map.osm and turns it into the buildings, roads and landmarks, measured from the station, with a check map to look at before Blender.",
+        "blender/scripts/build_map.py builds a house from every outline in the village style (painted walls, a dark band, zinc, tile or flat roofs, doors and windows on the sides the camera sees), each house one piece, and the roads one piece per 50 m tile, with check pictures from the game's camera.",
+        "The game on the real streets: the ground, roads and houses; today's places (the market, the chop bar, the compound house, the college, the school, the kiosk and the trotro station) moved onto them; the trotro, the Uber and the townspeople on the real roads; and the walkable area worked out ahead of time.",
+        "Loads: their time limits and pay grow with the longer walks, so she earns about the same per hour.",
+        "Smooth in the browser: most of the lamp light faked, shadows from walls and roofs only, townspeople only near her, and a speed walk that reports the frame rate.",
+        "Old saves wake her at home, and the credits say \"© OpenStreetMap contributors\"."
+      ],
+      "test": "The speed walk holds 87 fps or more at the busiest spot with the web renderer on the Mac, she can walk between all of today's places on the real streets, and every check still passes.",
+      "doneWhen": "She wakes in her room on the real streets, everything in today's game still works there, and it's smooth in the browser.",
+      "ask": ["What the long buildings by the station are (they could be Nkabom Market)."],
+      "after": ["built"],
+      "uses": {}
     },
     {
       "id": "job19",

@@ -81,10 +81,13 @@ jobs:
           set -o pipefail
           status=0
           godot --headless --path . res://tests/test_runner.tscn 2>&1 | tee test-output.txt || status=$?
-          # Every failed check, and the first script errors, as notes on the run (anyone can
-          # read those, even without logging in to GitHub, unlike the run's log).
-          grep -E "^ +FAIL" test-output.txt | head -20 | while read -r line; do echo "::error title=A check failed::$line"; done
-          grep "SCRIPT ERROR" test-output.txt | head -5 | while read -r line; do echo "::error title=Script error::$line"; done
+          # How it went, every failed check, and the first script errors, as notes on the
+          # run (anyone can read those, even without logging in to GitHub, unlike the log).
+          # (Each grep may find nothing, which isn't a mistake here: hence the "|| true".)
+          summary=$(grep -E "ALL TESTS PASSED|CHECK\(S\) FAILED" test-output.txt | tail -n 1 || true)
+          echo "::notice title=Tests::${summary:-no summary line: the tests stopped early (exit code $status)}"
+          (grep -E "^ +FAIL" test-output.txt || true) | head -n 20 | while read -r line; do echo "::error title=A check failed::$line"; done
+          (grep "SCRIPT ERROR" test-output.txt || true) | head -n 5 | while read -r line; do echo "::error title=Script error::$line"; done
           if [ "$status" -ne 0 ]; then
             echo "::error::The tests failed (exit code $status)"
             exit 1

@@ -8,6 +8,8 @@
 > the data step (`blender/scripts/map_prepare.py`, with a check map) and the
 > town in Blender (`blender/scripts/build_map.py`, with check pictures).
 > Part 2 (2026-12-17): the game on the real streets (section 4, "The map").
+> Both parts were merged into main on 2026-12-17 (I asked), which puts the map
+> on itch.io once GitHub's tests pass; the job carries on, on `job-map`.
 > The long buildings round the station are a commercial area with the market
 > (my answer), and the game's places are on real plots. Next: I play it, and
 > say what each building really is and where the game's places really are, a

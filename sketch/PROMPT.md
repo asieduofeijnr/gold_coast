@@ -982,8 +982,10 @@ of peeling plaster. Flat colors, simple shapes.
     stop, then Community 11 Station; the Uber drives east to west.
   - **The walkable area** is worked out ahead of time
     (`tests/bake_walkable_area.tscn`) and saved as
-    `scenes/main/walkable_area.res`, with a fingerprint of everything solid it
-    went round; `test_map.gd` fails if anything solid has moved since.
+    `scenes/main/walkable_area.res`, with a list of everything solid it went
+    round; `test_map.gd` fails if anything solid has moved more than 2 cm since
+    (not exactly: GitHub's Linux machine works positions out a hair apart from
+    this Mac).
   - **Loads** pay for the walk: `DeliverySpot.pay_from()` and `minutes_from()`
     take the real path from the market's load pile (81 pesewas a minute of
     walking, and 1.6 times as long as the walk takes, plus a minute: the first
@@ -1196,7 +1198,8 @@ cd gold-coast && $GODOT --headless --path . --import && $GODOT --headless --path
 3. `map_places.py`: moves the game's places in `main.tscn` onto their plots
    (running it again changes nothing). If `main.tscn` is open in the editor,
    choose Reload.
-4. The walkable area, worked out again (`test_map.gd` fails until it is).
+4. The walkable area, worked out again (`test_map.gd` fails until it is, and
+   says what moved).
 
 To look at the town in the game, and to measure its speed, with a window:
 ```bash

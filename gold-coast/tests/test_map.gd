@@ -131,11 +131,14 @@ func _check_detail() -> void:
 	var house := near[0] as MapHouse
 	teleport(_player, station + Vector3(0.0, 0.05, 110.0))
 	_camera.snap()
+	_town.update_detail() # (it looks again by itself every UPDATE_SECONDS; this is now)
+	# Watched by the clock, not the frames: without a screen, frames can come
+	# far quicker than they would in the game.
 	var easing := false
-	for i in 60:
+	var started := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - started < (MapHouse.DETAIL_TIME + 0.5) * 1000.0:
 		await get_tree().process_frame
 		easing = easing or (house.near_mesh.visible and house.far_mesh.visible and house.detail > 0.0 and house.detail < 1.0)
-	await get_tree().create_timer(MapHouse.DETAIL_TIME + 0.3).timeout
 	check(easing and not house.is_near() and not house.near_mesh.visible and house.far_mesh.visible,
 			"  ...and as the view moves away, they ease from close up to plain (not popping)")
 	teleport(_player, _main.call("start_spot"))
@@ -162,8 +165,10 @@ func _check_see_through() -> void:
 
 func _check_walkable_area() -> void:
 	var area := _main.get_node("WalkableArea") as NavigationRegion3D
-	check(area.is_up_to_date(), "the walkable area was worked out with everything solid where it is now"
-			+ " (if not, run tests/bake_walkable_area.tscn): %s" % area.fingerprint())
+	var changed: PackedStringArray = area.changes()
+	check(area.is_up_to_date(), "the walkable area was worked out with everything solid where it is now (%s)%s"
+			% [area.describe(), "" if changed.is_empty() else ": no, " + "; ".join(changed)
+			+ ". Run tests/bake_walkable_area.tscn"])
 	var market := _main.get_node("Market") as Market
 	var map := _main.get_viewport().world_3d.navigation_map
 	var stuck: Array[String] = []

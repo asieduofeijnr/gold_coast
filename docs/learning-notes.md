@@ -569,10 +569,17 @@ Plain-language notes on the ideas behind each job, newest at the bottom.
 - **Worked out ahead of time.** The walkable area used to be worked out every
   time the game started, which took a moment even on this Mac (in a web
   browser, several times as long). Now a small tool works it out once
-  (`tests/bake_walkable_area.tscn`) and saves it, with a *fingerprint* of
-  everything solid it went round. A test makes the fingerprint again from the
-  town as it is: if something solid has moved since, they differ, and it says
-  to run the tool again.
+  (`tests/bake_walkable_area.tscn`) and saves it, with a list of everything
+  solid it went round (each shape's kind, place, size and turn). A test makes
+  the list again from the town as it is: if something solid has moved since,
+  it says what, and to run the tool again.
+- **Two computers, a hair apart.** That list is compared to within 2 cm, not
+  exactly. At first it was a fingerprint of the numbers rounded to the
+  centimetre, and GitHub's Linux machine failed the tests while this Mac passed
+  them. The likely reason: different computers can work out the same sum a
+  tiny bit differently (in the last digit), and with thousands of numbers,
+  some land right on a rounding edge and round the other way. Comparing with
+  a tolerance is how tests stay the same everywhere.
 - **Following a road.** The trotro and the Uber used to drive along a straight
   line. Now each follows a *curve* (a Curve3D) made from the real road's middle
   line, moved over into the lane on the right (Ghana drives on the right). A

@@ -31,6 +31,8 @@ func run_tests() -> void:
 
 func _check_signs() -> void:
 	var counter := _main.get_node("ChopBarShop/Counter") as Interactable
+	teleport(_player, _open_ground(Vector3(0.0, 0.05, 8.0)))
+	await wait_physics_frames(3)
 	check(_player.focus == null and not counter.is_sign_showing(),
 			"far from everything, no sign shows and E has nothing to use")
 	teleport(_player, counter.global_position + Vector3(0, 0.05, 1.0))
@@ -50,19 +52,19 @@ func _check_nearest() -> void:
 	far.prompt = "Far"
 	_main.add_child(near)
 	_main.add_child(far)
-	near.global_position = Vector3(10.0, 0.0, 8.0)
-	far.global_position = Vector3(11.5, 0.0, 8.0)
+	near.global_position = _open_ground(Vector3(3.0, 0.0, 10.0))
+	far.global_position = _open_ground(Vector3(4.5, 0.0, 10.0))
 	near.used.connect(func(_user: Node3D) -> void: used.append("near"))
 	far.used.connect(func(_user: Node3D) -> void: used.append("far"))
 
-	teleport(_player, Vector3(10.4, 0.05, 8.5)) # both are in reach, but one is closer
+	teleport(_player, _open_ground(Vector3(3.4, 0.05, 10.5))) # both are in reach, but one is closer
 	await wait_physics_frames(3)
 	check(_player.focus == near and near.is_sign_showing() and not far.is_sign_showing(),
 			"with two things in reach, only the nearest shows its sign")
 	await press_action("interact")
 	check(used == ["near"], "  ...and E uses the nearest one")
 
-	teleport(_player, Vector3(16.0, 0.05, 8.0))
+	teleport(_player, _open_ground(Vector3(-6.0, 0.05, 10.0)))
 	await wait_physics_frames(3)
 	await press_action("interact")
 	check(used == ["near"], "E does nothing when nothing is in reach")
@@ -72,8 +74,9 @@ func _check_nearest() -> void:
 
 func _check_clicking() -> void:
 	var shop := _main.get_node("ChopBarShop") as ChopBarShop
-	var box := (_main.get_node("Buildings/ChopBar") as Building).bounds()
-	teleport(_player, Vector3(-3.0, 0.05, 2.0))
+	var chop_bar := _main.get_node("Buildings/ChopBar") as Building
+	var box := chop_bar.bounds()
+	teleport(_player, chop_bar.to_global(Vector3(-4.0, 0.05, 9.0))) # out in the station's yard, in front of it
 	await wait_physics_frames(40) # let the camera catch up with her
 	var roof := _camera.unproject_position(Vector3(box.get_center().x, box.end.y - 0.5, box.get_center().z))
 
@@ -82,7 +85,7 @@ func _check_clicking() -> void:
 			"pointing at the Chop Bar shows its counter's sign, with a mouse instead of the E key")
 	var stall := _camera.unproject_position(shop.get_node("FoodCounter").global_position + Vector3(0, 0.5, 0))
 	check(_player.interactable_at(stall) == shop.counter, "  ...and so does pointing at Maame Esi's food stall")
-	_player.point_at(_camera.unproject_position(Vector3(0.0, 0.0, 6.0)))
+	_player.point_at(_camera.unproject_position(chop_bar.to_global(Vector3(-6.0, 0.0, 3.0)))) # beside it, in the open
 	check(_player.hovered == null, "pointing at bare ground points at nothing")
 
 	await click_at(roof)
@@ -93,3 +96,8 @@ func _check_clicking() -> void:
 	check(opened and gap <= shop.counter.reach, "  ...and when she gets there, she uses it: the menu opens (%.1f m away)" % gap)
 	shop.board.close()
 	await get_tree().process_frame
+
+
+# A spot on open ground: `offset` from her home's door (her front yard, toward the road).
+func _open_ground(offset: Vector3) -> Vector3:
+	return (_main.get_node("Home") as Home).door.global_position + offset

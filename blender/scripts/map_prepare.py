@@ -345,27 +345,45 @@ def keep_off_roads(rect, roads, report):
                for road in roads for a, b in zip(road["points"], road["points"][1:]))
 
 
-def style(house, seed):
-    """What a building looks like, chosen from its id (so it's the same every time)."""
+def is_commercial(house, commercial):
+    """Whether a building is one of the long ones in the commercial area (the
+    user's answer: around the station, they're stores)."""
+    if not commercial:
+        return False
+    r = house["rect"]
+    long_side, short_side = max(r["width"], r["depth"]), min(r["width"], r["depth"])
+    near = math.dist((r["x"], r["y"]), commercial["center"]) <= commercial["radius"]
+    return near and long_side >= commercial["long_side"] and long_side / short_side >= commercial["ratio"] \
+        and r["width"] * r["depth"] >= 25
+
+
+def style(house, seed, rules=None):
+    """What a building looks like, chosen from its id (so it's the same every
+    time). `rules` holds what the user has said: the commercial area, and
+    buildings they've named (their kind, floors or roof)."""
+    rules = rules or {}
+    known = rules.get("known", {}).get(str(house["id"]), {})
     rng = random.Random(f"{seed}:{house['id']}")
     r = house["rect"]
     area = r["width"] * r["depth"]
     long_side, short_side = max(r["width"], r["depth"]), min(r["width"], r["depth"])
     s = {"plinth": round(rng.uniform(0.25, 0.42), 2), "band": rng.random() < 0.7, "seed": rng.randrange(1 << 30)}
-    if area < 25 and house["road_distance"] <= 6:
-        # Small, by a road: a kiosk or a container shop, painted in a telecom company's colors.
-        s.update(kind="kiosk", floors=1, roof="shed", cover=pick(rng, ZINC_COVERS), walls=pick(rng, KIOSK_WALLS),
-                 door="hatch", band=False)
-    elif area < 25:
-        # Small, in a yard: a store room, a kitchen or a boys' quarters, under a sloping zinc roof.
-        s.update(kind="shed", floors=1, roof="shed", cover=pick(rng, ZINC_COVERS), walls=pick(rng, HOUSE_WALLS),
-                 door="single")
-    elif long_side / short_side >= 2.6 and area >= 60 and short_side <= 14:
+    kind = known.get("kind") or ("stores" if is_commercial(house, rules.get("commercial")) else None)
+    if kind == "stores" or (kind is None and long_side / short_side >= 2.6 and area >= 60 and short_side <= 14):
         # A long, narrow building: a row of stores with a covered front.
         s.update(kind="stores", floors=2 if area > 150 and rng.random() < 0.2 else 1,
                  roof=rng.choices(["shed", "gable", "flat"], [4, 4, 2])[0], cover=pick(rng, ZINC_COVERS),
                  walls=pick(rng, STORE_WALLS), door="open", veranda=1.6)
-    elif area >= 450:
+        return known_style(s, known)
+    if kind == "kiosk" or (kind is None and area < 25 and house["road_distance"] <= 6):
+        # Small, by a road: a kiosk or a container shop, painted in a telecom company's colors.
+        s.update(kind="kiosk", floors=1, roof="shed", cover=pick(rng, ZINC_COVERS), walls=pick(rng, KIOSK_WALLS),
+                 door="hatch", band=False)
+    elif kind == "shed" or (kind is None and area < 25):
+        # Small, in a yard: a store room, a kitchen or a boys' quarters, under a sloping zinc roof.
+        s.update(kind="shed", floors=1, roof="shed", cover=pick(rng, ZINC_COVERS), walls=pick(rng, HOUSE_WALLS),
+                 door="single")
+    elif kind == "block" or (kind is None and area >= 450):
         s.update(kind="block", floors=rng.choices([1, 2, 3], [1, 5.5, 3.5])[0], roof="flat", cover="CONCRETE",
                  walls=pick(rng, BLOCK_WALLS), door="double", polytank=True)
     else:
@@ -380,6 +398,20 @@ def style(house, seed):
         s.update(kind="house", floors=floors, roof=roof, cover=cover, walls=pick(rng, HOUSE_WALLS),
                  door=rng.choices(["single", "double"], [6, 4])[0], shutters=rng.random() < 0.4,
                  polytank=roof == "flat" and rng.random() < 0.7)
+    return known_style(s, known)
+
+
+def known_style(s, known):
+    """A style with what the user said about the building put over it: its floors
+    and roof (a flat roof is concrete; a pitched one gets zinc if it had none)."""
+    if "floors" in known:
+        s["floors"] = int(known["floors"])
+    if "roof" in known:
+        s["roof"] = known["roof"]
+        if s["roof"] == "flat":
+            s["cover"] = "CONCRETE"
+        elif s["cover"] == "CONCRETE":
+            s["cover"] = "ZINC_LIGHT"
     return s
 
 
@@ -388,8 +420,9 @@ TREES = [("mango", 4, (2.2, 3.0), (2.2, 2.8)), ("neem", 4, (1.6, 2.2), (2.8, 3.6
 TREE_CHANCE = 0.55  # how many buildings have a tree in their yard
 
 
-def place_trees(houses, roads, build, seed):
-    """A tree in about half the yards, clear of the roads, the houses and each other."""
+def place_trees(houses, roads, build, seed, keep_clear=()):
+    """A tree in about half the yards, clear of the roads, the houses, the
+    game's places (`keep_clear`, their footprints' corners) and each other."""
     rng = random.Random(f"{seed}:trees")
     trees = []
     rects = [(h["rect"], rect_corners(h["rect"])) for h in houses]
@@ -399,6 +432,9 @@ def place_trees(houses, roads, build, seed):
         if max(abs(p[0]), abs(p[1])) > build - canopy:
             return False
         if any(point_segment_distance(p, a, b)[0] < reach + 0.6 for a, b, reach in segments):
+            return False
+        if any(inside_convex(p, corners) or min(point_segment_distance(p, a, b)[0]
+               for a, b in zip(corners, corners[1:] + corners[:1])) < canopy for corners in keep_clear):
             return False
         for r, corners in rects:
             if math.dist(p, (r["x"], r["y"])) > 40:
@@ -429,6 +465,37 @@ def place_trees(houses, roads, build, seed):
 
 def tile_of(x, y, size):
     return [math.floor((x + size / 2) / size), math.floor((y + size / 2) / size)]
+
+
+def place_plots(places, houses):
+    """Where each of the game's own places stands (the settings' "places"), with
+    the real buildings left out to make room for it: any standing on its
+    footprint, or within CLEARANCE of it."""
+    by_id = {h["id"]: h for h in houses}
+    plots = {}
+    for name, p in places.items():
+        if name == "about":
+            continue
+        if "building" in p:
+            if p["building"] not in by_id:
+                sys.exit(f"place {name}: building {p['building']} isn't in the town (left out, or not in the area)")
+            r = by_id[p["building"]]["rect"]
+            at, facing = (r["x"], r["y"]), (180.0 - math.degrees(r["angle"])) % 360.0
+        else:
+            at, facing = tuple(p["at"]), p["facing"] % 360.0
+        width, depth, ahead = p["footprint"]
+        nx, ny = math.sin(math.radians(facing)), math.cos(math.radians(facing))
+        cx, cy = at[0] + nx * ahead, at[1] + ny * ahead
+        # A plot is a rectangle like a house's: its front faces `facing`.
+        rect = {"x": cx, "y": cy, "angle": math.radians(180.0 - facing), "width": width, "depth": depth}
+        room = rect_corners(dict(rect, width=width + 2 * CLEARANCE, depth=depth + 2 * CLEARANCE))
+        cleared = sorted(h["id"] for h in houses if math.dist((h["rect"]["x"], h["rect"]["y"]), (cx, cy)) < 80
+                         and rects_overlap(room, rect_corners(h["rect"]), shrink=0.0))
+        if "building" in p and p["building"] not in cleared:
+            cleared.append(p["building"])
+        plots[name] = {"what": p.get("what", ""), "x": round(at[0], 3), "y": round(at[1], 3), "facing": round(facing, 3),
+                       "rect": {k: round(v, 3) for k, v in rect.items()}, "cleared": cleared}
+    return plots
 
 
 def prepare(config_path):
@@ -533,9 +600,15 @@ def prepare(config_path):
     overlaps = sum(1 for i, h in enumerate(houses) for g in houses[i + 1:]
                    if math.dist((h["rect"]["x"], h["rect"]["y"]), (g["rect"]["x"], g["rect"]["y"])) < 60
                    and rects_overlap(rect_corners(h["rect"]), rect_corners(g["rect"])))
+
+    # The game's own places, on their plots: real buildings standing there are left out.
+    places = place_plots(config.get("places", {}), houses)
+    cleared = {i for p in places.values() for i in p["cleared"]}
+    houses = [h for h in houses if h["id"] not in cleared]
+    rules = {"commercial": config.get("commercial"), "known": config.get("known", {})}
     for h in houses:  # styles come last, from each building's final size
-        h["style"] = style(h, seed)
-    trees = place_trees(houses, roads, build, seed)
+        h["style"] = style(h, seed, rules)
+    trees = place_trees(houses, roads, build, seed, [rect_corners(p["rect"]) for p in places.values()])
 
     landmarks = []
     for node_id, tags in node_tags.items():
@@ -565,13 +638,30 @@ def prepare(config_path):
           f"{overlaps} still do)")
     check(all(max(abs(x), abs(y)) <= build + 0.01 for r in roads for x, y in r["points"]),
           f"{len(roads)} pieces of road, all cut to the area")
-    again = [style(h, seed) for h in houses]
+    again = [style(h, seed, rules) for h in houses]
     check(again == [h["style"] for h in houses], "the same settings give the same town (styles come from the ids)")
+    commercial = [h for h in houses if h["style"]["kind"] == "stores"]
+    check(all(h["style"]["kind"] == "stores" for h in houses if is_commercial(h, rules["commercial"])),
+          f"the commercial area: {len(commercial)} rows of stores, every long building near the station among them")
+    known_ids = {k for k in rules["known"] if k != "about"}
+    check(known_ids <= {str(h["id"]) for h in houses},
+          f"every building the user has named is in the town ({len(known_ids)}: "
+          + ", ".join(rules["known"][k].get("what", k) for k in sorted(known_ids)) + ")")
+    # A place may come right up to a road's gutter, but not onto it.
+    on_roads = [name for name, p in places.items()
+                if any(rect_segment_distance(rect_corners(p["rect"]), a, b) < road_reach(r) - 0.01
+                       for r in roads for a, b in zip(r["points"], r["points"][1:]))]
+    crowded = [f"{a} and {b}" for i, a in enumerate(places) for b in list(places)[i + 1:]
+               if rects_overlap(rect_corners(places[a]["rect"]), rect_corners(places[b]["rect"]))]
+    check(places and not on_roads and not crowded,
+          f"the game's {len(places)} places have their own plots, off the roads and apart "
+          f"({len(cleared)} buildings left out for them; on a road: {on_roads or 'none'}; overlapping: {crowded or 'none'})")
     trunks_on_roads = sum(1 for t in trees for r in roads for a, b in zip(r["points"], r["points"][1:])
                           if point_segment_distance((t["x"], t["y"]), a, b)[0] < road_reach(r))
     trunks_in_houses = sum(1 for t in trees for h in houses if inside_convex((t["x"], t["y"]), rect_corners(h["rect"])))
-    check(trees and trunks_on_roads == 0 and trunks_in_houses == 0,
-          f"{len(trees)} trees in the yards, none on a road or in a building")
+    trunks_in_places = sum(1 for t in trees for p in places.values() if inside_convex((t["x"], t["y"]), rect_corners(p["rect"])))
+    check(trees and trunks_on_roads == 0 and trunks_in_houses == 0 and trunks_in_places == 0,
+          f"{len(trees)} trees in the yards, none on a road, in a building or on a place's plot")
     inside = sum(math.dist(a, b) for r in roads for a, b in zip(r["points"], r["points"][1:])
                  if max(abs(a[0]), abs(a[1]), abs(b[0]), abs(b[1])) <= walk)
 
@@ -584,6 +674,8 @@ def prepare(config_path):
         "counts": {"buildings": len(houses), "walkable_buildings": len(walkable), "roads": len(roads),
                    "road_metres_in_walkable": round(inside), "trees": len(trees)},
         "landmarks": sorted(landmarks, key=lambda l: l["name"]),
+        "commercial": rules["commercial"],
+        "places": places,
         "roads": roads,
         "buildings": houses,
         "trees": trees,
@@ -659,8 +751,20 @@ def draw_check_map(data, out):
         front = ((corners[0][0] + corners[1][0]) / 2, (corners[0][1] + corners[1][1]) / 2)
         c, si = math.cos(h["rect"]["angle"]), math.sin(h["rect"]["angle"])
         ax.plot([front[0], front[0] + si * 1.6], [front[1], front[1] - c * 1.6], color="#1E2A1A", lw=1.4, zorder=6)
-        if s["floors"] > 1:
-            ax.text(h["rect"]["x"], h["rect"]["y"], str(s["floors"]), ha="center", va="center", fontsize=6, zorder=7)
+        label = str(h["id"])[-4:] + ("\n" + str(s["floors"]) + " floors" if s["floors"] > 1 else "") \
+            + ("\nstores" if s["kind"] == "stores" else "")
+        ax.text(h["rect"]["x"], h["rect"]["y"], label, ha="center", va="center", fontsize=4.5, zorder=7)
+    for name, p in data.get("places", {}).items():
+        corners = rect_corners(p["rect"])
+        ax.add_patch(Polygon(corners, closed=True, fc="#F2B70544", ec="#F2B705", lw=2.0, ls="--", zorder=7.5))
+        nx, ny = math.sin(math.radians(p["facing"])), math.cos(math.radians(p["facing"]))
+        ax.annotate("", xy=(p["x"] + nx * 4, p["y"] + ny * 4), xytext=(p["x"], p["y"]),
+                    arrowprops={"arrowstyle": "->", "color": "#3D1A14", "lw": 1.2}, zorder=8)
+        ax.text(p["rect"]["x"], p["rect"]["y"], name.replace("_", " "), ha="center", va="center", fontsize=7,
+                weight="bold", zorder=9, bbox={"fc": "#F2B705DD", "ec": "none", "pad": 1.0})
+    if data.get("commercial"):
+        ax.add_patch(Circle(data["commercial"]["center"], data["commercial"]["radius"], fill=False, ec="#8DB8D0",
+                            lw=2.0, ls=":", zorder=7.4))
     for t in data["trees"]:
         ax.add_patch(Circle((t["x"], t["y"]), t["canopy"], fc=colors["PALM_GREEN"] + "CC", ec=colors["BAR_GREEN"],
                             lw=0.8, zorder=6.5))
@@ -683,8 +787,9 @@ def draw_check_map(data, out):
     c = data["counts"]
     ax.set_title(f"{data['name']}: {c['walkable_buildings']} buildings in the walkable area (red), "
                  f"{c['buildings'] - c['walkable_buildings']} around it; filled with their roof's color, edged with "
-                 "their walls' color\n(thick edge: 2 or more floors, with the number), a tick on each front; "
-                 "dotted: the real outline. Metres from the station (the star); north is up.", fontsize=10)
+                 "their walls' color, a tick on each front,\nthe last digits of each one's OpenStreetMap id; dotted: "
+                 "the real outline. Gold: the game's places (the arrow: the way they face). Blue circle: the commercial "
+                 "area. Metres from the station (the star); north is up.", fontsize=9)
     ax.text(-build + 2, -build + 2, data["credit"], fontsize=8, color="#FFFFFF", zorder=10)
     plt.tight_layout()
     out.parent.mkdir(parents=True, exist_ok=True)

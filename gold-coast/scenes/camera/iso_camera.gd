@@ -46,6 +46,11 @@ extends Camera3D
 @export var zoom_step := 1.15
 ## How quickly the zoom eases to where you asked. Higher = snappier.
 @export var zoom_speed := 8.0
+## How far the sun's shadows reach at most, in metres. Zoomed right out, the
+## top of the view is past it, so shadows fade out there, like the far houses'
+## haze: drawing every shadow out to the edge of a big town costs too much in a
+## web browser.
+@export var max_shadow_distance := 80.0
 
 ## True while the camera follows the target; false after you slide the view away.
 var following := true
@@ -160,12 +165,13 @@ func _on_mouse_exited_window() -> void:
 
 
 # Puts the camera behind the focus point. Zoomed out, the camera backs off so the
-# bottom of the view isn't cut off, and the sun's shadows reach the top of the view.
+# bottom of the view isn't cut off, and the sun's shadows reach further (toward
+# the top of the view), up to max_shadow_distance.
 func _place() -> void:
 	var back := maxf(40.0, 0.87 * size + 10.0)
 	global_position = focus + global_basis.z * back
 	if sun != null:
-		sun.directional_shadow_max_distance = back + 0.87 * size + 10.0
+		sun.directional_shadow_max_distance = minf(back + 0.87 * size + 10.0, max_shadow_distance)
 
 
 func _apply_angle() -> void:

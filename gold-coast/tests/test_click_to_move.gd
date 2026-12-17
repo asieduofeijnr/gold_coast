@@ -16,8 +16,8 @@ func run_tests() -> void:
 	_camera = main.get_node("IsoCamera")
 	await wait_physics_frames(10) # let the walkable area settle in
 
-	# A click on open ground near her.
-	var spot := Vector3(4.0, 0.0, 7.0)
+	# A click on open ground near her: her front yard, between her door and the road.
+	var spot := Vector3(_player.global_position.x + 2.0, 0.0, _player.global_position.z + 4.0)
 	await _click(spot)
 	check(_player.has_destination, "clicking the ground sets her off toward that spot")
 	var marker := main.get_node("MoveMarker") as Node3D
@@ -25,10 +25,11 @@ func run_tests() -> void:
 	check(marker.visible and marker_gap < 0.05, "  ...a marker appears where you clicked")
 	check(await _arrives(spot, 6.0), "  ...and she gets there")
 
-	# A spot behind the Chop Bar: she has to walk around it.
-	var box := (main.get_node("Buildings/ChopBar") as Building).bounds()
-	teleport(_player, Vector3(box.get_center().x, 0.05, -5.0))
-	var behind := Vector3(box.get_center().x, 0.0, box.position.z - 2.0)
+	# A spot behind the Chop Bar: she has to walk around it. (Its front faces
+	# its own +Z, toward the station's yard.)
+	var chop_bar := main.get_node("Buildings/ChopBar") as Building
+	teleport(_player, chop_bar.to_global(Vector3(-3.0, 0.05, 9.5)))
+	var behind := chop_bar.to_global(Vector3(0.0, 0.0, -6.0))
 	_player.walk_to(behind)
 	check(await _arrives(behind, 25.0), "she finds her way around a building to a spot behind it")
 

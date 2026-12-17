@@ -81,14 +81,17 @@ func _rebuild() -> void:
 	_goods.clear()
 	_canopy.clear()
 
+	# The table, the goods and the umbrella's canopy are each merged into one
+	# piece (Shapes.merge): a few things to draw for a stall instead of forty.
 	var half := TABLE / 2.0
-	_add(Shapes.box(Vector3(TABLE.x, 0.05, TABLE.z), Vector3(0, TABLE.y - 0.025, 0), Palette.ColorName.WOOD_LIGHT))
+	var table: Array[MeshInstance3D] = [
+			Shapes.box(Vector3(TABLE.x, 0.05, TABLE.z), Vector3(0, TABLE.y - 0.025, 0), Palette.ColorName.WOOD_LIGHT)]
 	for x in [-1, 1]:
 		for z in [-1, 1]:
-			_add(Shapes.box(Vector3(0.06, TABLE.y - 0.05, 0.06),
+			table.append(Shapes.box(Vector3(0.06, TABLE.y - 0.05, 0.06),
 					Vector3(x * (half.x - 0.08), (TABLE.y - 0.05) / 2.0, z * (half.z - 0.08)), Palette.ColorName.WOOD_DARK))
-	if cloth:
-		_add_cloth()
+	_add(Shapes.merge(table))
+	var goods: Array[MeshInstance3D] = []
 	# Three neat piles of produce, the way sellers stack them.
 	for pile in (0 if cloth else 3):
 		var color := produce_middle if pile == 1 else produce
@@ -98,12 +101,16 @@ func _rebuild() -> void:
 			var spread: float = [0.13, 0.07, 0.0][layer]
 			for i in count:
 				var angle := TAU * i / count + layer
-				_add_goods(Shapes.sphere(0.07, center + Vector3(cos(angle) * spread, layer * 0.1, sin(angle) * spread), color))
+				goods.append(Shapes.sphere(0.07, center + Vector3(cos(angle) * spread, layer * 0.1, sin(angle) * spread), color))
+	if cloth:
+		goods.append_array(_cloth())
+	_add_goods(Shapes.merge(goods))
 	# The umbrella, behind the seller.
 	var pole := Vector3(0.0, 0.0, -1.15)
 	_umbrella.append(Shapes.box(Vector3(0.05, 2.55, 0.05), pole + Vector3(0, 1.275, 0), Palette.ColorName.ZINC_DARK))
-	_canopy.append(Shapes.cylinder(0.03, 1.1, 0.42, pole + Vector3(0, 2.55, 0), umbrella))
-	_canopy.append(Shapes.cylinder(0.03, 0.6, 0.23, pole + Vector3(0, 2.67, 0), umbrella_band))
+	var canopy_parts: Array[MeshInstance3D] = [Shapes.cylinder(0.03, 1.1, 0.42, pole + Vector3(0, 2.55, 0), umbrella),
+			Shapes.cylinder(0.03, 0.6, 0.23, pole + Vector3(0, 2.67, 0), umbrella_band)]
+	_canopy.append(Shapes.merge(canopy_parts))
 	# Folded up for the night: the cloth gathered round the top of the pole.
 	_folded = Shapes.cylinder(0.04, 0.12, 0.95, pole + Vector3(0, 2.15, 0), umbrella)
 	for piece in _canopy:
@@ -145,14 +152,16 @@ func front_spot() -> Vector3:
 
 
 # Stacks of folded cloth: kente golds, greens, and reds, and wax-print blues and oranges.
-func _add_cloth() -> void:
+func _cloth() -> Array[MeshInstance3D]:
 	var colors := [Palette.ColorName.KENTE_GOLD, Palette.ColorName.PALM_GREEN, Palette.ColorName.TILE_RED,
 			Palette.ColorName.ENAMEL_RIM, Palette.ColorName.KELEWELE_ORANGE, Palette.ColorName.PAPER]
+	var folds: Array[MeshInstance3D] = []
 	for stack in 4:
 		for layer in 4:
 			var color: Palette.ColorName = colors[(stack * 2 + layer) % colors.size()]
-			_add_goods(Shapes.box(Vector3(0.3, 0.06, 0.42), Vector3(-0.54 + stack * 0.36, TABLE.y + 0.03 + layer * 0.062, 0.03),
+			folds.append(Shapes.box(Vector3(0.3, 0.06, 0.42), Vector3(-0.54 + stack * 0.36, TABLE.y + 0.03 + layer * 0.062, 0.03),
 					color))
+	return folds
 
 
 # Open: the goods are out and the umbrella is up. Closed: the table is bare and

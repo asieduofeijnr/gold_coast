@@ -4,19 +4,25 @@
 > the `job-map` branch: Gold Coast on real streets, the 250 m square around
 > Community 11 Station in Tema, from OpenStreetMap, at real size, and still
 > smooth in the browser. Its plan is the design board's job "map" (section 7).
-> Part 1 is done: the area's settings (`blender/map/community11.json`), the
-> data step (`blender/scripts/map_prepare.py`, with a check map) and the town
-> in Blender (`blender/scripts/build_map.py`, with check pictures in
-> `blender/map/renders/`). Next: I look at the pictures, then the game on the
-> real streets.
-> **Job 18** was merged into main on 2026-11-16, but that push's upload to
-> itch.io stopped at the tests on GitHub (they all pass on the Mac, even with
-> an empty user folder), so itch.io still has the 2026-11-11 version. Left:
-> GitHub's log of that run (it needs `gh auth login`), the fix, a new push, and
-> the by-hand test with two computers (or two browsers) against the online
-> server. The server is on the internet (part 4), at `api.goldcoaster.ai` on a
-> DigitalOcean droplet, and the game on itch.io uses it
-> (`server/production/README.md`).
+> Part 1 (2026-12-08): the area's settings (`blender/map/community11.json`),
+> the data step (`blender/scripts/map_prepare.py`, with a check map) and the
+> town in Blender (`blender/scripts/build_map.py`, with check pictures).
+> Part 2 (2026-12-17): the game on the real streets (section 4, "The map").
+> The long buildings round the station are a commercial area with the market
+> (my answer), and the game's places are on real plots. Next: I play it, and
+> say what each building really is and where the game's places really are, a
+> few at a time (the settings' "known" and "places"; see Commands).
+> **Job 18** was merged into main on 2026-11-16. That push's upload to itch.io
+> stopped at the tests on GitHub, but the same code passed there on
+> 2026-12-17 (after the history rewrite's force-push) and went up: itch.io has
+> cloud saves. Left: the by-hand test with two computers (or two browsers)
+> against the online server. The server is on the internet (part 4), at
+> `api.goldcoaster.ai` on a DigitalOcean droplet, and the game on itch.io uses
+> it (`server/production/README.md`).
+> **Git:** on 2026-12-17 the history was rewritten so no commit carries the
+> Apple address (every branch was force-pushed; a backup of the old history
+> is `~/Documents/Projects/gold_coast-backup-before-email-rewrite-2026-12-17.bundle`).
+> Any other copy of the repository needs cloning again.
 > **Planned next:** phase three, Coaster Life (Jobs 19 to 41), on the design
 > board's Build plan tab (section 7). It starts with Job 19 when I say so.
 
@@ -933,11 +939,83 @@ of peeling plaster. Flat colors, simple shapes.
   are "internal" children: hidden in the scene tree and never saved. Job 9's
   trotro, stations, power line, signboards, football pitch, goats, and chickens
   work the same way.
+- **The map: Community 11, Tema (part 2, 2026-12-17).** The game is on real
+  streets: the 250 x 250 m around Community 11 Station, from OpenStreetMap, at
+  real size (the old 80 m town and its one road are gone). Metres from the
+  station: Godot's +X is east and +Z is south (the map's settings use x east,
+  y north, so Godot's z is -y). The main road (OpenStreetMap way 170318133)
+  runs almost straight, about 15 degrees north of east, 15 m north of the
+  station.
+  - **The town** (`TownMap`, `scenes/world/town_map.gd`, in `main.tscn`)
+    builds itself from `art/models/map/community11.glb` and
+    `community11_town.json` (both from `build_map.py`): 267 houses
+    (`MapHouse`, `scenes/world/map_house.gd`), the roads (one piece per 50 m
+    tile), and 109 trees (one MultiMesh per kind, each with a solid trunk).
+    Each house is solid (its plinth and walls, layer 1), and its roof blocks
+    the view (layer 2), so `SeeThrough` fades it (it's in the "see_through"
+    group). Everything in the town has its colors on its corners (vertex
+    colors), in one shared material.
+  - **Near and far:** houses within `near_distance` (42 m) of where the camera
+    looks show close up; further out, a plain copy in hazy colors (9% of the
+    triangles), easing between the two in 0.35 s. At the usual zoom the whole
+    screen is close up; zoomed right out, its edges aren't.
+  - **The game's places** stand on real plots, set in the map's settings
+    (`places`) and moved in `main.tscn` by `blender/scripts/map_places.py`
+    (each with everything that goes with it): Community 11 Station by the
+    main road (`TrotroStationEast`, its shelter at the roadside), the market
+    in the station's yard behind it, the chop bar on the yard's west side
+    (facing it), a trotro stop 62 m west (`TrotroStationWest`); across the
+    road, her home (the real house opposite the station), Adom Court beside
+    it, and the provisions store, the kiosk, the billboard and the college
+    along the roadside; and the school on the open lot to the north-west, with
+    its yard (football, ampe). Real buildings on a place's plot are left out.
+    The long buildings within 100 m of the station are rows of stores (the
+    commercial area), and the 35 x 27 m block by the station is a two-storey
+    shopping block (`known`). A new game starts at her door
+    (`main.gd`'s `start_spot()`).
+  - **Vehicles:** `Vehicle` follows a `RoadRoute` (`scenes/vehicles/road_route.gd`:
+    a road's middle line from the town's data, moved 1.6 m into the lane on
+    the right; its `distance` is how far along). The trotro drives the main
+    road west to east (its door on the station side), stopping at the trotro
+    stop, then Community 11 Station; the Uber drives east to west.
+  - **The walkable area** is worked out ahead of time
+    (`tests/bake_walkable_area.tscn`) and saved as
+    `scenes/main/walkable_area.res`, with a fingerprint of everything solid it
+    went round; `test_map.gd` fails if anything solid has moved since.
+  - **Loads** pay for the walk: `DeliverySpot.pay_from()` and `minutes_from()`
+    take the real path from the market's load pile (81 pesewas a minute of
+    walking, and 1.6 times as long as the walk takes, plus a minute: the first
+    town's averages), so she earns about the same per hour. From GH₵9.00 (the
+    station, 11 minutes' walk) to GH₵32.00 (the school, 40 minutes).
+  - **Saves:** version 4. A save from the first town (version 3 or older)
+    carries on at home, at her door; a load on her head gets a fresh time limit.
+  - **Street lamps:** two power lines along the station's side of the main
+    road (12 lamps). Each lamp paints a pool of light on the road; only lamps
+    within 22 m of where the camera looks shine for real (easing on and off).
+  - **Credit:** the title screen says "Map data © OpenStreetMap contributors"
+    (the map's license asks for it), and so does How to play's last page.
+  - **Speed:** `tests/speed_walk.tscn` walks her through the busiest part of
+    town and reports the frame rate (see Commands). On 2026-12-17, with the
+    web renderer on the Mac (M4 Pro, a 1152 x 648 window), its slowest second
+    anywhere was 105 to 109 fps zoomed right out over the station (95% of
+    frames at 85 to 90), and 110 or more at the usual zoom; the goal is 87.
+    What it took (measured by switching things off one at a time: animated
+    people cost the most, then the sun's shadows; the houses almost nothing):
+    - `CharacterDetail` (`scenes/people/character_detail.gd`): townspeople and
+      vendors on the screen but more than 28 m from where the camera looks
+      move a quarter as often and cast no shadow (off the screen, they hold
+      still, as before)
+    - `Shapes.merge()`: the power lines and the market stalls are a few merged
+      meshes each instead of a few hundred pieces (about half the draw calls)
+    - far houses cast no shadow, and the sun's shadows reach 80 m at most
+      (`IsoCamera.max_shadow_distance`), so zoomed right out they fade toward
+      the top of the view
 - **Tests:** `tests/test_runner.tscn` runs every `tests/test_*.gd` file (or only
   the files named after `--`). `tests/test_case.gd` (`TestCase`) is the base
   class, with `check()`, `wait_physics_frames()`, `press_action()`,
-  `teleport()`, `wait_until()`, `click_at()`, and `move_mouse_to()`. There are
-  507 checks so far, all passing. `tests/web_check.gd` is different: it runs
+  `teleport()`, `wait_until()`, `click_at()`, `move_mouse_to()`, and
+  `hold_walk_keys()` (walking her any way). There are 528 checks so far, all
+  passing (`test_map.gd` checks the real map). `tests/web_check.gd` is different: it runs
   in a browser, in the "Web check" build (see Commands). The runner gives
   `Online` a pretend server (`tests/fake_backend.gd`) and plays offline,
   unless a test logs in. The runner saves to `user://test_save.json`,
@@ -1096,6 +1174,34 @@ palette colors:
 It prints each one's size, triangles, and parts. If you rename a part or a
 marker, change the scripts that look for it (`Vehicle`, `Trotro`, `Car`).
 
+**The map** (from the repo root, `kayayo/`), whenever its settings change
+(`blender/map/community11.json`: what a building is in `known`, where a place
+goes in `places`, other spots in `spots`), run all four in this order. Each
+prints PASS or FAIL checks, or what it did:
+```bash
+/Users/nanaasiedu-ofeijnr/env/apple_base/bin/python -I blender/scripts/map_prepare.py blender/map/community11.json
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 \
+  --python blender/scripts/build_map.py -- blender/map/community11.json
+/Users/nanaasiedu-ofeijnr/env/apple_base/bin/python -I blender/scripts/map_places.py blender/map/community11.json
+cd gold-coast && $GODOT --headless --path . --import && $GODOT --headless --path . res://tests/bake_walkable_area.tscn
+```
+1. `map_prepare.py`: OpenStreetMap to the town's plan (`community11_data.json`)
+   and the check map (`blender/map/check_map.png`: every building with the
+   last digits of its id, the game's places in gold, the commercial area).
+2. `build_map.py`: the town in Blender (check pictures, `.blend`), and for the
+   game, `gold-coast/art/models/map/community11.glb` and
+   `community11_town.json`.
+3. `map_places.py`: moves the game's places in `main.tscn` onto their plots
+   (running it again changes nothing). If `main.tscn` is open in the editor,
+   choose Reload.
+4. The walkable area, worked out again (`test_map.gd` fails until it is).
+
+To look at the town in the game, and to measure its speed, with a window:
+```bash
+$GODOT --path . res://tests/map_pictures.tscn -- --out /tmp/map_pictures   # pictures from the game's camera
+$GODOT --path . --rendering-method gl_compatibility res://tests/speed_walk.tscn   # the speed walk (exit code 0 = it held 87 fps)
+```
+
 ### Known Godot pitfalls
 - **Open scenes:** if a scene is open in the editor while you change its file on
   disk, Godot asks what to do. Tell me to choose **Reload**, because "Resave"
@@ -1229,6 +1335,33 @@ marker, change the scripts that look for it (`Vehicle`, `Trotro`, `Car`).
 - **Everything in `gold-coast/` is exported,** pictures included: the four
   branding pictures added 7 MB to the web build. Keep files the game doesn't
   use out of `gold-coast/`, or add them to the presets' exclude filters.
+- **Another script's constant:** `MapHouse` using `Building.VIEW_ONLY_LAYER`
+  made Godot report 94 scripts as leaked whenever the game closed (found by
+  taking parts away one at a time). It keeps its own copy now, with a note.
+  If leaks appear after adding a script, look for a constant it borrows.
+- **`get_meta()` with a null default** prints an error when the meta isn't
+  there (null counts as no default). Check `has_meta()` first.
+- **Facing the camera:** the orthographic camera sits far behind the point it
+  looks at, so to test that something faces the camera, use the camera's
+  direction (`global_basis.z`, flat), not the line to its position.
+- **Places face their roads:** on the map, the game's buildings face any way.
+  Work in a building's own coordinates (`to_global()`, `to_local()`, its own
+  +Z is its front) rather than world x and z. `TestCase.hold_walk_keys()`
+  walks her any way, as a joystick would.
+- **Moving an AnimatableBody3D:** a body that moves in step with the physics
+  (`sync_to_physics`, like the trotro) hands a new transform to the physics and
+  keeps its old one until the next physics step. So set its whole
+  `global_transform` at once: setting `global_position` and then
+  `global_basis` turned the trotro back to where it was (it stayed at 0, 0).
+- **Measuring speed on the Mac:** macOS stops drawing a window that's covered
+  up, so the frame rate shoots up and the draw calls drop. The speed walk keeps
+  its window on top; if its draw calls look far too low, it wasn't drawn.
+- **`surface_get_array_len()`** is only on ArrayMesh (like an imported model),
+  not on the built-in shapes (BoxMesh, SphereMesh): count the vertices of
+  `surface_get_arrays()` instead (see `Shapes.merge()`).
+- **JSON in the game:** a `.json` file under `gold-coast/` is exported like any
+  resource (Godot 4 knows the format), so `FileAccess` can read it in the web
+  build too (the town's data, `community11_town.json`).
 
 ## 6. Project structure
 This is the target layout. Create folders as jobs need them.
@@ -1245,6 +1378,9 @@ kayayo/                       repo root
     characters/               .blend files and preview pictures; reference/ (not in git)
     buildings/                buildings.blend and buildings_preview.png; reference/ (not in git)
     vehicles/                 vehicles.blend and vehicles_preview.png; the drawings they follow (not in git)
+    map/                      the map's settings (community11.json), its plan (community11_data.json), the check map,
+                              check pictures (renders/), and community11.blend; scripts/ has map_prepare.py,
+                              build_map.py and map_places.py
   gold-coast/                 the Godot project (res://)
     project.godot
     addons/                   code from others: com.heroiclabs.nakama/ (the Nakama client)
@@ -1253,12 +1389,12 @@ kayayo/                       repo root
       main/                   main.tscn, the entry point that assembles the world
       player/                 player.tscn + player.gd
       camera/                 iso_camera.tscn + iso_camera.gd
-      world/                  ground, roads, environment and lighting
+      world/                  ground, the town (town_map.gd, map_house.gd), the walkable area, environment and lighting
       buildings/              placeholder_building.tscn (later: real buildings)
       props/                  billboard.tscn, power_line.gd (poles and street lamps), signboard.gd, later trees
       interactions/           interactable.gd (things you can use with E or a click)
       people/                 vendor.tscn (people who run shops), townsperson.gd, town_life.gd (their routines), children, animals
-      vehicles/               vehicle.gd (driving), trotro.gd, car.gd (the Uber), later taxis
+      vehicles/               vehicle.gd (driving), road_route.gd (a lane of a road), trotro.gd, car.gd (the Uber), later taxis
       places/                 chop_bar_shop.tscn, home.tscn, market.tscn, trotro_station.gd, training_college.tscn,
                               school.tscn, momo_kiosk.tscn: what happens at each place
       ui/                     hud.tscn, phone.tscn, menu_board.gd, floating labels, account_screen.gd, later more menus
@@ -1268,10 +1404,12 @@ kayayo/                       repo root
                               cloud_save.gd (the cloud save rules)
     art/
       palette/                palette.gd, the single source of colors
-      models/                 .glb files exported from Blender: characters/, buildings/, vehicles/
+      models/                 .glb files exported from Blender: characters/, buildings/, vehicles/, map/ (the town,
+                              with community11_town.json)
       materials/
     tests/                    test_runner.tscn + test_*.gd; web_check.gd/.tscn/.sh and serve_web.sh (the web version's checks);
                               cloud_check.gd/.tscn (cloud saves against the real server on this computer)
+                              bake_walkable_area.tscn, map_pictures.tscn and speed_walk.tscn (the map's tools)
     export_presets.cfg        the Web and Web check export settings
     build/                    web builds (not in git, except build/.gdignore)
 ```
@@ -1358,9 +1496,11 @@ trotro or taxi. It must stay smooth in the browser.
 - [ ] **The map: Community 11, Tema.** Its steps, test and question are on
   the design board's Build plan tab (job "map", in its own part before Part 1).
   Part 1 is done: the settings, the data step and the town in Blender, with a
-  check map and check pictures. *Test:* she can walk between all of today's
-  places on the real streets, and the speed walk holds 87 fps or more at the
-  busiest spot with the web renderer on the Mac.
+  check map and check pictures. Part 2 is done (2026-12-17): the game on the
+  real streets (section 4). Left: I play it, and say what the buildings are
+  and where the game's places really are. *Test:* she can walk between all of
+  today's places on the real streets, and the speed walk holds 87 fps or more
+  at the busiest spot with the web renderer on the Mac.
 
 **Phase three: Coaster Life** (planned on 2026-10-30, with Job 18's cloud saves
 paused). The life design on the design board (`design/`, see its README) comes

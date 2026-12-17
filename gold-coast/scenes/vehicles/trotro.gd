@@ -8,8 +8,8 @@ extends Vehicle
 ## the road. A while later, another one comes. (Driving, turning its wheels, and
 ## honking at anyone in its way are Vehicle's.)
 ##
-## Its door slides open on its right (+X). Turned in the main scene, it drives
-## toward -X, with its door on the pavement side.
+## Its door slides open on its right (+X). Ghana drives on the right, so the
+## door opens on the roadside, where the stations are.
 
 ## Sent when it stops at a station.
 signal stopped(station: TrotroStation)
@@ -19,12 +19,13 @@ const WIDTH := 1.95
 const HEIGHT := 2.38
 const WHEEL_RADIUS := 0.34
 ## Where its door is, on the trotro: people get on and off just outside it.
+## (It's 0.6 m ahead of the middle: the trotro faces -Z.)
 const DOOR := Vector3(1.45, 0.0, -0.6)
 ## How far its door slides back to open, in metres.
 const DOOR_SLIDE := 1.0
 const MODEL := preload("res://art/models/vehicles/trotro.glb")
 
-## The stations it stops at, in the order it reaches them.
+## The stations it stops at (in the order its route reaches them).
 @export var stations: Array[TrotroStation] = []
 ## How long it waits at a station once everyone's on, in seconds.
 @export var stop_seconds := 3.0
@@ -93,11 +94,24 @@ func make_trip() -> void:
 	if state != State.AWAY:
 		return
 	_set_off()
-	for station in stations:
-		await _drive_to(station.global_position.x - (door_position().x - global_position.x))
+	for station in stations_in_order():
+		await _drive_to(stop_distance(station))
 		await _stop_at(station)
-	await _drive_to(end_x, false)
+	await _drive_to(route.length(), false)
 	_park_away()
+
+
+## Its stations, in the order it reaches them along its route.
+func stations_in_order() -> Array[TrotroStation]:
+	var order := stations.duplicate()
+	order.sort_custom(func(a: TrotroStation, b: TrotroStation) -> bool:
+		return route.distance_to_nearest(a.global_position) < route.distance_to_nearest(b.global_position))
+	return order
+
+
+## How far along its route it stops for `station`: with its door level with it.
+func stop_distance(station: TrotroStation) -> float:
+	return route.distance_to_nearest(station.global_position) + DOOR.z
 
 
 # At a station: the door slides open, the mate jumps down and calls, people get

@@ -1,16 +1,17 @@
 @tool
 class_name Vehicle
 extends AnimatableBody3D
-## Something that drives along the road, like a trotro or a car. Every so often
-## it comes in at one end of the road (`start_x`), makes its trip, and leaves at
-## the other end (`end_x`), then a while later it comes again. It speeds up and
-## slows down smoothly, turns its wheels, and dips its nose when it brakes. If
-## anyone is in the road in front of it (the player or a townsperson), it honks
-## and waits. None come late at night.
+## Something that drives along a road, like a trotro or a car. Every so often
+## it comes onto the map at the start of its route (a RoadRoute: a lane of one
+## of the town's roads), makes its trip, and leaves at the route's end, then a
+## while later it comes again. It speeds up and slows down smoothly, follows
+## the road's bends, turns its wheels, and dips its nose when it brakes. If
+## anyone is in its lane in front of it (the player or a townsperson), it
+## honks and waits. None come late at night.
 ##
 ## Its model (from blender/scripts/build_vehicles.py) faces -Z, with its right
-## side on +X; in the main scene it's turned to face the way it drives. It's
-## solid (physics layer 3), so the player can't walk through it, but clicks and
+## side on +X, and it turns to face the way its route goes. It's solid
+## (physics layer 3), so the player can't walk through it, but clicks and
 ## lines of sight go straight past.
 ##
 ## Each kind of vehicle says which model it is and how big (`_model()`,
@@ -25,9 +26,9 @@ enum State { AWAY, DRIVING, STOPPED }
 ## The physics layer for vehicles: the player bumps into them, clicks don't.
 const VEHICLE_LAYER := 3
 
-## Where along X it comes from and where it leaves the map.
-@export var start_x := 46.0
-@export var end_x := -46.0
+## The road it drives along, in its lane, from where it comes onto the map to
+## where it leaves.
+@export var route: RoadRoute
 ## Its cruising speed, and how quickly it speeds up and slows down.
 @export var cruise_speed := 7.0
 @export var acceleration := 2.5
@@ -39,6 +40,8 @@ const VEHICLE_LAYER := 3
 var state := State.AWAY
 ## How fast it's going, in metres per second.
 var speed := 0.0
+## How far along its route it is, in metres.
+var distance := 0.0
 
 # The model (it dips when braking), and its wheels.
 var _body: Node3D
@@ -74,9 +77,10 @@ func get_wheel_radius() -> float:
 	return 0.3
 
 
-## Which way along X it drives: 1 (toward +X) or -1.
-func heading() -> float:
-	return signf(end_x - start_x)
+## Which way it's facing (flat, in the world): along its route.
+func forward() -> Vector3:
+	var front := -global_basis.z
+	return Vector3(front.x, 0.0, front.z).normalized()
 
 
 ## Its wheels (for tests).
@@ -90,7 +94,7 @@ func make_trip() -> void:
 	if state != State.AWAY:
 		return
 	_set_off()
-	await _drive_to(end_x, false)
+	await _drive_to(route.length(), false)
 	_park_away()
 
 
@@ -134,22 +138,24 @@ func _run(first_wait: float) -> void:
 # Comes onto the road at the start.
 func _set_off() -> void:
 	state = State.DRIVING
-	global_position.x = start_x
+	distance = 0.0
+	_follow_route()
 	reset_physics_interpolation()
 	visible = true
 
 
-# Drives along the road to `target_x`, stopping there if `stop`. It honks and
-# waits for anyone standing in its way.
-func _drive_to(target_x: float, stop := true) -> void:
+# Drives along its route to `target` metres along, stopping there if `stop`. It
+# honks and waits for anyone standing in its way.
+func _drive_to(target: float, stop := true) -> void:
 	state = State.DRIVING
 	while is_inside_tree():
 		await get_tree().physics_frame
 		var delta := get_physics_process_delta_time()
-		var to_go := (target_x - global_position.x) * heading()
+		var to_go := target - distance
 		if to_go <= 0.01:
 			if stop:
-				global_position.x = target_x
+				distance = target
+				_follow_route()
 				speed = 0.0
 			return
 		var wanted := cruise_speed
@@ -161,12 +167,22 @@ func _drive_to(target_x: float, stop := true) -> void:
 		var was := speed
 		speed = move_toward(speed, wanted, (acceleration if wanted > speed else braking) * delta)
 		var step := minf(speed * delta, to_go) if stop else speed * delta
-		global_position.x += step * heading()
+		distance += step
+		_follow_route()
 		for wheel in _wheels:
 			wheel.rotation.x -= step / get_wheel_radius()
 		# It dips its nose a little when it brakes, and lifts it when it speeds up.
 		var lean := clampf((was - speed) / maxf(delta, 0.001) * 0.012, -0.04, 0.04)
 		_body.rotation.x = lerpf(_body.rotation.x, -lean, 0.15)
+
+
+# Puts it on its route, `distance` metres along, facing the way the road goes.
+# All at once: a body that moves in step with the physics (an AnimatableBody3D)
+# hands its new place to the physics and keeps its old one until the next
+# physics step, so setting its position and then its turn would turn it back
+# to where it was.
+func _follow_route() -> void:
+	global_transform = Transform3D(Basis.looking_at(route.direction_at(distance), Vector3.UP), route.point_at(distance))
 
 
 # The way ahead is blocked if the player, or a townsperson out and about, is in
@@ -176,14 +192,17 @@ func _someone_in_the_way() -> bool:
 	people.append_array(get_tree().get_nodes_in_group("player"))
 	var size := get_size()
 	var front := size.z / 2.0
+	var ahead_way := forward()
+	var right := Vector3(-ahead_way.z, 0.0, ahead_way.x)
 	# It looks far enough ahead to stop in time at this speed, with a couple of metres to spare.
 	var look_ahead := front + speed * speed / (2.0 * braking) + 2.5
 	for node in people:
 		var person := node as Node3D
 		if not person.visible or _ignores(person):
 			continue
-		var ahead := (person.global_position.x - global_position.x) * heading()
-		if ahead > front - 0.5 and ahead < look_ahead and absf(person.global_position.z - global_position.z) < size.x / 2.0 + 0.6:
+		var offset := person.global_position - global_position
+		var ahead := offset.dot(ahead_way)
+		if ahead > front - 0.5 and ahead < look_ahead and absf(offset.dot(right)) < size.x / 2.0 + 0.6:
 			return true
 	return false
 
@@ -201,7 +220,9 @@ func _park_away() -> void:
 	state = State.AWAY
 	speed = 0.0
 	visible = false
-	global_position.x = start_x
+	distance = 0.0
+	if route != null:
+		_follow_route()
 	reset_physics_interpolation()
 
 

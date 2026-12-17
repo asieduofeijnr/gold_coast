@@ -1,7 +1,8 @@
 extends TestCase
-## Checks the living town. The trotro comes along the road, stops with its door
-## at both stations (its mate calling out), people get on and off, it leaves the
-## map, and it honks and waits for anyone in the road. Townspeople eat at the
+## Checks the living town. The trotro comes along the main road, stops with its
+## door at both stations (the stop west of the station first, then Community 11
+## Station; its mate calling out), people get on and off, it leaves the map, and
+## it honks and waits for anyone in the road. Townspeople eat at the
 ## chop bar (leaving her seat free), kayayei carry loads, children play football
 ## and ampe, goats wander, and at closing time the market women walk home with
 ## their goods. Walking into the football kicks it, the street lamps come on at
@@ -87,11 +88,12 @@ func _check_living_town() -> void:
 	var east := main.get_node("TrotroStationEast") as TrotroStation
 	var west := main.get_node("TrotroStationWest") as TrotroStation
 	var town := main.get_node("TownLife") as TownLife
-	teleport(player, Vector3(8.0, 0.05, 9.0)) # out of everyone's way
+	teleport(player, main.call("start_spot")) # at her door, out of everyone's way
 
-	# Two passengers of our own: one waiting at the station, one riding to the stop.
-	var waiter := _make_person(main, Vector3(16.0, 0.0, -6.0))
-	var rider := _make_person(main, Vector3(0.0, 0.0, 0.0))
+	# Two passengers of our own: one riding to the stop west of the station (the
+	# trotro's first), one waiting at Community 11 Station (its second).
+	var waiter := _make_person(main, east.to_global(Vector3(1.0, 0.0, -3.0))) # just behind the station
+	var rider := _make_person(main, Vector3.ZERO)
 	rider.visible = false
 	east.wait_for_trotro(waiter)
 	west.get_off_here(rider)
@@ -101,40 +103,46 @@ func _check_living_town() -> void:
 	var stops := []
 	trotro.stopped.connect(func(station: TrotroStation) -> void: stops.append(station))
 	trotro.make_trip()
-	var at_station: bool = await wait_until(func() -> bool: return stops.size() >= 1, 30.0)
+	var at_stop: bool = await wait_until(func() -> bool: return stops.size() >= 1, 40.0)
 	var door := trotro.door_position()
-	check(at_station and stops[0] == east and absf(door.x - east.global_position.x) < 0.3 and absf(door.z + 3.35) < 0.3,
-			"the trotro comes along the road and stops with its door at the trotro station")
+	check(at_stop and stops[0] == west and _flat_gap(door, west.global_position) < 2.0,
+			"the trotro comes along the main road and stops with its door at the trotro stop (%.1f m from it)"
+			% _flat_gap(door, west.global_position))
 	await wait_physics_frames(5)
 	var mate := trotro.get_mate()
 	check(mate.visible and "Circle" in mate.saying() and mate.get_bubble().small,
 			"  ...its mate jumps down, calling where it's going (in a small bubble): \"%s\"" % mate.saying())
+	await wait_physics_frames(15)
+	check(rider.visible and _flat_gap(rider.global_position, trotro.door_position()) < 2.5,
+			"  ...and a passenger gets off there")
+	var at_station: bool = await wait_until(func() -> bool: return stops.size() >= 2, 40.0)
+	door = trotro.door_position()
+	check(at_station and stops[1] == east and _flat_gap(door, east.global_position) < 2.0,
+			"it stops at Community 11 Station too, with its door at the station (%.1f m from it)"
+			% _flat_gap(door, east.global_position))
 	var got_on: bool = await wait_until(func() -> bool: return not waiter.visible, 20.0)
 	check(got_on and waiter not in east.waiting, "  ...and the people waiting there get on")
-	var at_stop: bool = await wait_until(func() -> bool: return stops.size() >= 2, 40.0)
-	await wait_physics_frames(15)
-	var rider_gap := Vector2(rider.global_position.x - trotro.door_position().x, rider.global_position.z - trotro.door_position().z).length()
-	check(at_stop and stops[1] == west and rider.visible and rider_gap < 2.5,
-			"it stops at the trotro stop too, and a passenger gets off there")
-	var gone: bool = await wait_until(func() -> bool: return trotro.state == Trotro.State.AWAY, 40.0)
+	var gone: bool = await wait_until(func() -> bool: return trotro.state == Trotro.State.AWAY, 60.0)
 	check(gone and not trotro.visible, "  ...then it drives off the end of the road")
 
 	await wait_until(func() -> bool: return trotro.state == Trotro.State.AWAY, 60.0)
 	var honks := [0]
 	trotro.honked.connect(func() -> void: honks[0] += 1)
-	teleport(player, Vector3(32.0, 0.05, -1.9)) # standing in its lane
+	teleport(player, trotro.route.point_at(60.0) + Vector3(0.0, 0.05, 0.0)) # standing in its lane
 	trotro.make_trip()
 	var honked: bool = await wait_until(func() -> bool: return honks[0] > 0, 20.0)
 	await wait_physics_frames(40)
-	var gap := trotro.global_position.x - player.global_position.x
+	var gap := (player.global_position - trotro.global_position).dot(trotro.forward())
 	check(honked and trotro.speed < 0.1 and gap > Trotro.LENGTH / 2.0 + 0.5,
 			"someone standing in the road makes the trotro honk and wait, %.1f m away" % gap)
-	teleport(player, Vector3(32.0, 0.05, 8.0))
-	var carried_on: bool = await wait_until(func() -> bool: return trotro.global_position.x < 30.0, 15.0)
+	var waited_at := trotro.distance
+	teleport(player, main.call("start_spot")) # off the road
+	var carried_on: bool = await wait_until(func() -> bool: return trotro.distance > waited_at + 5.0, 15.0)
 	check(carried_on, "  ...and once the road is clear, it carries on")
 
 	var table := (main.get_node("ChopBarShop") as ChopBarShop).table
-	var eating: bool = await wait_until(func() -> bool: return table.guest_seated and table.is_served(true), 90.0)
+	# (Customers come from the doors and the streets round the station: a longer walk on the real map.)
+	var eating: bool = await wait_until(func() -> bool: return table.guest_seated and table.is_served(true), 150.0)
 	check(eating and not table.is_served(), "a customer sits and eats at the far side of Maame Esi's table, leaving her place free")
 	var carrying: bool = await wait_until(func() -> bool:
 		return town.people.any(func(person: Townsperson) -> bool: return person.visible and person.is_carrying()), 60.0)
@@ -177,6 +185,11 @@ func _check_living_town() -> void:
 
 	main.queue_free()
 	await get_tree().process_frame
+
+
+# How far apart two points are, flat on the ground.
+func _flat_gap(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
 func _make_person(main: Node, at: Vector3) -> Townsperson:

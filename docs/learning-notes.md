@@ -554,3 +554,58 @@ Plain-language notes on the ideas behind each job, newest at the bottom.
   instead of writing over it, and she chooses later. This is called
   *optimistic concurrency*: expect nobody else to be writing, but check at
   the last moment.
+
+## The map, part 2: the game on the real streets
+- **Level of detail.** A game doesn't have to draw everything at its best all
+  the time. Near where the camera looks, each house shows in full (windows,
+  doors, zinc stripes); further out it shows a plain copy with about a tenth
+  of the triangles, in slightly hazy colors, like harmattan dust in the
+  distance. As the view moves, a house fades from one to the other (in about a
+  third of a second) instead of popping. That's *level of detail* (LOD), and
+  it's how big towns stay quick to draw.
+- **A MultiMesh.** The 109 trees in the yards are only three shapes (mango,
+  neem and palm). A MultiMesh draws one shape in many places at once, each
+  with its own spot, size and turn, as one thing to draw instead of 109.
+- **Worked out ahead of time.** The walkable area used to be worked out every
+  time the game started, which took a moment even on this Mac (in a web
+  browser, several times as long). Now a small tool works it out once
+  (`tests/bake_walkable_area.tscn`) and saves it, with a *fingerprint* of
+  everything solid it went round. A test makes the fingerprint again from the
+  town as it is: if something solid has moved since, they differ, and it says
+  to run the tool again.
+- **Following a road.** The trotro and the Uber used to drive along a straight
+  line. Now each follows a *curve* (a Curve3D) made from the real road's middle
+  line, moved over into the lane on the right (Ghana drives on the right). A
+  vehicle keeps how far along it is, and each step asks the curve where that
+  is and which way the road goes there.
+- **Faking the light.** In a web browser every real light makes everything it
+  shines on be drawn again. So most street lamps paint their light on: a soft
+  orange pool on the ground, *added* onto what's under it (additive blending),
+  which costs almost nothing. Only the two or three lamps near the view shine
+  for real.
+- **A rule instead of numbers.** Each load used to have its pay and time
+  typed in. On the real map, they come from a rule: walk the real path from
+  the market, then pay 81 pesewas a minute of walking (what the first town
+  paid on average) and give 1.6 times as long. Moving a place, or adding one,
+  needs no new numbers.
+- **Measure, then fix.** The first speed walk fell short zoomed right out.
+  Merging the power lines (a few hundred boxes into one mesh) halved the draw
+  calls but hardly changed the frame rate, so the guess was wrong. Switching
+  things off one at a time showed what really cost the most: the animated
+  people, then the sun's shadows; the town's houses cost almost nothing. So
+  people far from the view now move a quarter as often and cast no shadow,
+  and the shadows stop 80 m out. Each change was measured before the next.
+- **Draw calls.** A web browser's renderer pays for each separate thing it
+  draws (a *draw call*), however small, and again for its shadow. Merging
+  things that never move or change into one mesh (`Shapes.merge()`: a market
+  stall's table and legs, its pile of tomatoes) keeps the picture the same
+  and the count down.
+- **Map data has a license.** OpenStreetMap's data is free to use under the
+  Open Database License, if you say where it came from. So the title screen
+  says "Map data © OpenStreetMap contributors", and so does CREDITS.md.
+- **One script per step.** The town comes from three scripts, each checking
+  its own work: `map_prepare.py` (OpenStreetMap to the town's plan, with the
+  game's places on their plots), `build_map.py` (the town, in Blender and for
+  Godot) and `map_places.py` (moves the game's places in the main scene). When
+  you tell me what a building is, it's one line in the settings and the same
+  three commands.

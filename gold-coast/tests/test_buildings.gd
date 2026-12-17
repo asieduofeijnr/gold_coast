@@ -1,13 +1,16 @@
 extends TestCase
-## Checks the neighborhood: every building is solid (walking into it stops the
-## player), its collision covers its whole base (plinth and steps), and the
-## billboard stands at the end of the row along the road, with solid posts you
-## can walk between.
+## Checks the game's own buildings on the real streets: every one is solid
+## (walking into its front stops the player), its collision covers its whole
+## base (plinth and steps), and the billboard stands by the main road facing
+## the camera, with solid posts you can walk between. (Each building faces its
+## road, so its front is its own +Z, whichever way that is on the map.)
 ## Buildings' names don't float over them all the time: pointing at one with the
 ## mouse shows what it is, with its own name underneath.
 
 const MAIN_SCENE := preload("res://scenes/main/main.tscn")
 const PUSH_STEPS := 120 # walk into something for 2 seconds
+## The town's main road (its OpenStreetMap id).
+const MAIN_ROAD := "170318133"
 
 var _player: Player
 
@@ -24,21 +27,19 @@ func run_tests() -> void:
 			buildings.append(child)
 	check(buildings.size() == 7, "there are 7 buildings (found %d)" % buildings.size())
 
-	var row_end := -INF
 	for building in buildings:
 		var solid := _collision_box(building)
 		var base := _mesh_box(building, "Base")
 		check(solid.size != Vector3.ZERO and _same_footprint(solid, base),
 				"%s: its collision covers its base" % building.building_name)
-		if solid.end.z < 0.0: # the row along the far side of the road (the school and college are on the near side)
-			row_end = maxf(row_end, solid.end.x)
 
-		# The front faces +Z, so the front of the collision is its largest z.
+		# Its front faces its own +Z, so the front of the collision is its largest z.
 		var front := solid.end.z
-		var path := await _walk_from(Vector3(solid.get_center().x, 0.05, front + 3.0))
+		var start := building.to_global(Vector3(solid.get_center().x, 0.0, front + 3.0)) + Vector3(0.0, 0.05, 0.0)
+		var path := await _walk_from(start, -building.global_basis.z)
 		var closest := INF
 		for point in path:
-			closest = minf(closest, point.z - front)
+			closest = minf(closest, building.to_local(point).z - front)
 		check(closest > 0.2 and closest < 0.6,
 				"%s: walking into it stops the player at its edge (%.2f m away)" % [building.building_name, closest])
 
@@ -48,25 +49,29 @@ func run_tests() -> void:
 		main.queue_free()
 		return
 
-	check(billboard.global_position.x > row_end, "the billboard stands at the end of the row")
+	var road := (main.get_node("TownMap") as TownMap).road_points(MAIN_ROAD)
+	var from_road := _distance_to_line(billboard.global_position, road)
+	check(from_road < 10.0, "the billboard stands by the main road (%.1f m from its middle)" % from_road)
 
+	# The camera looks along its -Z, so its +Z, flat on the ground, points back toward it.
 	var camera := main.get_node("IsoCamera") as Camera3D
-	var to_camera := camera.global_position - billboard.global_position
+	var to_camera := Vector2(camera.global_basis.z.x, camera.global_basis.z.z).normalized()
 	var facing := billboard.global_basis.z
-	check(Vector2(facing.x, facing.z).dot(Vector2(to_camera.x, to_camera.z).normalized()) > 0.5,
-			"the billboard faces the camera")
+	check(Vector2(facing.x, facing.z).normalized().dot(to_camera) > 0.5, "the billboard faces the camera")
 
+	# Walk at it from in front, along its -Z (straight at its face).
+	var into := -billboard.global_basis.z
 	for post in billboard.posts:
 		var post_at := post.global_position
-		var path := await _walk_from(Vector3(post_at.x, 0.05, post_at.z + 3.0))
+		var path := await _walk_from(post_at - into * 3.0 + Vector3(0.0, 0.05, 0.0), into)
 		var nearest := INF
 		for point in path:
 			nearest = minf(nearest, Vector2(point.x - post_at.x, point.z - post_at.z).length())
 		check(nearest > 0.4, "  ...its posts are solid (she got within %.2f m of the middle)" % nearest)
 
 	var under := billboard.global_position
-	var walk_under := await _walk_from(Vector3(under.x, 0.05, under.z + 3.0), 180)
-	check(walk_under[-1].z < under.z - 1.5, "  ...and she can walk under it, between the posts")
+	var walk_under := await _walk_from(under - into * 3.0 + Vector3(0.0, 0.05, 0.0), into, 180)
+	check(billboard.to_local(walk_under[-1]).z < -1.5, "  ...and she can walk under it, between the posts")
 
 	await _check_names(main, buildings)
 	main.queue_free()
@@ -105,22 +110,24 @@ func _labels_in(node: Node) -> int:
 
 
 ## The box around all of a building's solid shapes (the ones that block the
-## player, not the roof copy used for seeing), in world space.
+## player, not the roof copy used for seeing), in the building's own
+## coordinates (its front faces +Z).
 func _collision_box(building: Building) -> AABB:
 	var box := AABB()
+	var to_building := building.global_transform.affine_inverse()
 	for shape_node: CollisionShape3D in building.model_instance.find_children("*", "CollisionShape3D"):
 		var body := shape_node.get_parent() as CollisionObject3D
 		if body == null or body.collision_layer & 1 == 0:
 			continue
-		var shape_box := shape_node.global_transform * shape_node.shape.get_debug_mesh().get_aabb()
+		var shape_box := to_building * shape_node.global_transform * shape_node.shape.get_debug_mesh().get_aabb()
 		box = shape_box if box.size == Vector3.ZERO else box.merge(shape_box)
 	return box
 
 
-## The box around one named mesh in a building's model, in world space.
+## The box around one named mesh in a building's model, in the building's own coordinates.
 func _mesh_box(building: Building, mesh_name: String) -> AABB:
 	var mesh := building.model_instance.find_child(mesh_name) as MeshInstance3D
-	return mesh.global_transform * mesh.get_aabb() if mesh != null else AABB()
+	return building.global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb() if mesh != null else AABB()
 
 
 ## Whether two boxes cover the same patch of ground (to within 5 cm).
@@ -129,21 +136,30 @@ func _same_footprint(a: AABB, b: AABB) -> bool:
 			and absf(a.position.z - b.position.z) < 0.05 and absf(a.end.z - b.end.z) < 0.05)
 
 
-## Puts the player at `start`, holds W and D together (which walks straight
-## toward -Z, the far side of the road) for `steps` physics steps, and returns
-## every position she passed through.
-func _walk_from(start: Vector3, steps: int = PUSH_STEPS) -> Array[Vector3]:
+## Puts the player at `start`, walks her along `direction` for `steps`
+## physics steps, and returns every position she passed through.
+func _walk_from(start: Vector3, direction: Vector3, steps: int = PUSH_STEPS) -> Array[Vector3]:
 	_player.global_position = start
 	_player.velocity = Vector3.ZERO
 	_player.reset_physics_interpolation()
 	await wait_physics_frames(5)
 	var path: Array[Vector3] = []
-	Input.action_press("move_forward")
-	Input.action_press("move_right")
+	hold_walk_keys(direction)
 	for i in steps:
 		await get_tree().physics_frame
 		path.append(_player.global_position)
-	Input.action_release("move_forward")
-	Input.action_release("move_right")
+	release_walk_keys()
 	await wait_physics_frames(15) # let her stop before the next walk
 	return path
+
+
+## How far `point` is from the line through `points`, flat on the ground.
+func _distance_to_line(point: Vector3, points: PackedVector3Array) -> float:
+	var nearest := INF
+	var flat := Vector2(point.x, point.z)
+	for i in range(1, points.size()):
+		var a := Vector2(points[i - 1].x, points[i - 1].z)
+		var b := Vector2(points[i].x, points[i].z)
+		var t := clampf((flat - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+		nearest = minf(nearest, flat.distance_to(a + (b - a) * t))
+	return nearest

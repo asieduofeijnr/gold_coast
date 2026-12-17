@@ -3479,7 +3479,7 @@
       ],
       "test": "The speed walk holds 87 fps or more at the busiest spot with the web renderer on the Mac, she can walk between all of today's places on the real streets, and every check still passes.",
       "doneWhen": "She wakes in her room on the real streets, everything in today's game still works there, and it's smooth in the browser.",
-      "ask": ["What the long buildings by the station are (they could be Nkabom Market)."],
+      "ask": ["What each building really is, and where the game's places really are: the user explains as we go (the map's settings, \"known\" and \"places\"). Answered on 2026-12-17: the long buildings by the station are commercial, a commercial area with the market."],
       "after": ["built"],
       "uses": {}
     },

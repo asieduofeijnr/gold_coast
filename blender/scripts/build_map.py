@@ -347,12 +347,15 @@ def fill_ends(mesh, plan, height_at, peaks, wall_color):
 
 
 def build_roof(mesh, plan, rng):
+    """The roof, on `mesh`. Returns how high its top is, so the game can block
+    the view up to there (see town_data())."""
     s = plan.s
     roof, cover = s["roof"], s["cover"]
     ov = 0.15 if roof == "flat" else (0.3 if plan.small else 0.45)
     x0, x1 = -plan.wall_w / 2 - ov, plan.wall_w / 2 + ov
     y0, y1 = plan.front - plan.veranda - ov, plan.back + ov
     top = plan.top
+    plan.eaves = (x0, x1, y0, y1)
     _, ridge = roof_colors(cover)
     if roof == "gable":
         a = math.radians(rng.uniform(18, 24))
@@ -362,6 +365,8 @@ def build_roof(mesh, plan, rng):
         slope_face(mesh, [(x1, y1, top), (x0, y1, top), (x0, peak, top + rise), (x1, peak, top + rise)], X, cover)
         mesh.box((0, peak, top + rise + 0.04), (x1 - x0 + 0.04, 0.3, 0.08), ridge, skip=("bottom",))
         fill_ends(mesh, plan, lambda y: top + (min(y - y0, y1 - y)) * math.tan(a), [peak], s["walls"])
+        plan.roof_shape = ("gable", rise)
+        return top + rise + 0.08
     elif roof == "shed":
         a = math.radians(rng.uniform(9, 14))
         rise = (y1 - y0) * math.tan(a)
@@ -370,6 +375,8 @@ def build_roof(mesh, plan, rng):
         fill_ends(mesh, plan, height_at, [], s["walls"])
         for y, z in ((plan.front + 0.1, height_at(plan.front)), (plan.back - 0.1, height_at(plan.back))):
             mesh.box((0, y, (top + z) / 2), (plan.wall_w, 0.2, max(z - top, 0.01)), s["walls"], skip=("bottom",))
+        plan.roof_shape = ("shed", rise)
+        return top + rise + 0.06
     elif roof == "hip":
         a = math.radians(rng.uniform(20, 26))
         sx, sy = (x1 - x0) / 2, (y1 - y0) / 2
@@ -395,6 +402,8 @@ def build_roof(mesh, plan, rng):
                 mesh.striped(polygon, across, colors, ZINC_STRIPE)
             else:
                 mesh.face(polygon, colors[0])
+        plan.roof_shape = ("hip", rise)
+        return top + rise
     else:  # flat: a concrete slab with a low wall round its edge, and polytanks
         slab, wall_h, wall_t = 0.2, 0.6, 0.15
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -405,12 +414,16 @@ def build_roof(mesh, plan, rng):
                              ((x0 + wall_t / 2, cy, z), (wall_t, y1 - y0 - 2 * wall_t, wall_h)),
                              ((x1 - wall_t / 2, cy, z), (wall_t, y1 - y0 - 2 * wall_t, wall_h))):
             mesh.box(center, size, s["walls"], skip=("bottom",))
+        high = top + slab + wall_h
         if s.get("polytank"):
             tanks = 2 if plan.kind == "block" and x1 - x0 > 10 else 1
             for k in range(tanks):
                 tank = Vector((x1 - 1.4 - k * 1.7, y1 - 1.4, top + slab))
                 mesh.cylinder(tank, 0.6, 1.3, "DARK_BROWN")
                 mesh.cylinder(tank + Z * 1.3, 0.25, 0.08, "DARK_BROWN", sides=8)
+            high = top + slab + 1.38
+        plan.roof_shape = ("flat", slab + wall_h)
+        return high
 
 
 def build_house(house, palette):
@@ -490,8 +503,80 @@ def build_house(house, palette):
                      skip=("bottom", "top"))
         mesh.box((0, post_y, plan.top - 0.08), (plan.wall_w, 0.16, 0.16), "WOOD_DARK", skip=("top",))
 
-    build_roof(mesh, plan, rng)
+    plan.peak = build_roof(mesh, plan, rng)
     return mesh, plan
+
+
+HAZE = ("PLINTH_LIGHT", 0.25)  # far away, colors go a quarter of the way toward harmattan dust
+INSET = 0.02  # the far-away version is this much smaller all round
+
+
+def hazy(palette, name):
+    """A palette color, hazed for the far-away version of a house: its name in
+    the returned palette is `name` + "_FAR"."""
+    key = name + "_FAR"
+    if key not in palette:
+        haze, amount = palette[HAZE[0]], HAZE[1]
+        palette[key] = tuple(c + (h - c) * amount for c, h in zip(palette[name], haze))
+    return key
+
+
+def build_far(plan, palette):
+    """The far-away version of a house: the same size and roof, but only its
+    walls (on their plinth) and its roof, in plain hazed colors. No windows,
+    doors, stripes or polytanks, so it's about a tenth of the triangles. The
+    game shows it when the house is far from where the camera looks."""
+    s = plan.s
+    mesh = Mesh(palette)
+    walls, (x0, x1, y0, y1), top = hazy(palette, s["walls"]), plan.eaves, plan.top
+    hd = plan.D / 2
+    plinth = hazy(palette, "PLINTH_DARK" if s["walls"] == "WALL_MUD" else "CONCRETE")
+    # Each box is INSET smaller than the close-up house's, so while one fades into
+    # the other, their faces never lie in the same place (they'd flicker).
+    mesh.box((0, (plan.plinth_front + hd) / 2, plan.plinth / 2 - INSET / 2),
+             (plan.W - 2 * INSET, hd - plan.plinth_front - 2 * INSET, plan.plinth - INSET), plinth, skip=("bottom",))
+    cy = (plan.front + plan.back) / 2
+    mesh.box((0, cy, (plan.plinth + top) / 2), (plan.wall_w - 2 * INSET, plan.wall_d - 2 * INSET, top - plan.plinth),
+             walls, skip=("bottom", "top"))
+    colors, _ = roof_colors(s["cover"])
+    cover = hazy(palette, colors[1] if colors[0] == "ZINC_LIGHT" else colors[0])  # zinc: its darker stripe
+    shape, rise = plan.roof_shape
+    if shape == "flat":
+        mesh.box(((x0 + x1) / 2, (y0 + y1) / 2, top + (rise - INSET) / 2),
+                 (x1 - x0 - 2 * INSET, y1 - y0 - 2 * INSET, rise - INSET), walls, skip=("bottom",))
+        z = top + rise - INSET + 0.002  # the roof's concrete floor, inside its low wall
+        mesh.face([(x0 + 0.15, y0 + 0.15, z), (x1 - 0.15, y0 + 0.15, z), (x1 - 0.15, y1 - 0.15, z),
+                   (x0 + 0.15, y1 - 0.15, z)], hazy(palette, "CONCRETE"))
+        return mesh
+    under = hazy(palette, "ZINC_DARK")
+    t = [Vector((x0, y0, top)), Vector((x1, y0, top)), Vector((x1, y1, top)), Vector((x0, y1, top))]
+    mesh.face([t[0], t[3], t[2], t[1]], under)  # underneath the eaves
+    if shape == "gable":
+        peak = (y0 + y1) / 2
+        r0, r1 = Vector((x0, peak, top + rise)), Vector((x1, peak, top + rise))
+        mesh.face([t[0], t[1], r1, r0], cover)
+        mesh.face([t[2], t[3], r0, r1], cover)
+        mesh.face([t[1], t[2], r1], walls)  # the gable ends
+        mesh.face([t[3], t[0], r0], walls)
+    elif shape == "shed":
+        h0, h1 = Vector((x0, y0, top + rise)), Vector((x1, y0, top + rise))
+        mesh.face([t[2], t[3], h0, h1], cover)  # high at the front, low at the back
+        mesh.face([t[0], t[1], h1, h0], walls)
+        mesh.face([t[1], t[2], h1], walls)
+        mesh.face([t[3], t[0], h0], walls)
+    else:  # hip
+        sx, sy = (x1 - x0) / 2, (y1 - y0) / 2
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        half = min(sx, sy)
+        if sx >= sy:
+            r0, r1 = Vector((cx - (sx - half), cy, top + rise)), Vector((cx + (sx - half), cy, top + rise))
+            slopes = [[t[0], t[1], r1, r0], [t[1], t[2], r1], [t[2], t[3], r0, r1], [t[3], t[0], r0]]
+        else:
+            r0, r1 = Vector((cx, cy - (sy - half), top + rise)), Vector((cx, cy + (sy - half), top + rise))
+            slopes = [[t[0], t[1], r0], [t[1], t[2], r1, r0], [t[2], t[3], r1], [t[3], t[0], r0, r1]]
+        for polygon in slopes:
+            mesh.face([p for i, p in enumerate(polygon) if i == 0 or (p - polygon[i - 1]).length > 1e-6], cover)
+    return mesh
 
 
 # ---------------------------------------------------------------------------
@@ -708,6 +793,59 @@ def render(config, data, palette, out_dir):
 # ---------------------------------------------------------------------------
 
 
+def town_data(config, data, built):
+    """What the game needs to know about the town, in Godot's coordinates (x is
+    +X, y is -Z, and a turn is around +Y): each house's solid box and the box
+    its roof fills (for the see-through check), the trees, the roads and the
+    game's places. Boxes are [centre x, y, z, size x, y, z] in the house's own
+    coordinates, where its front faces +Z."""
+    houses = []
+    for house, plan in built:
+        r = house["rect"]
+        front = plan.plinth_front - plan.steps * STEP_DEPTH  # the front of its steps (Blender's local y)
+        hd = plan.D / 2
+        x0, x1, y0, y1 = plan.eaves
+        houses.append({
+            "id": house["id"], "zone": house["zone"], "kind": plan.kind, "floors": plan.floors,
+            "x": round(r["x"], 3), "z": round(-r["y"], 3), "turn": round(r["angle"], 4),
+            "body": [0.0, round(plan.top / 2, 3), round(-(front + hd) / 2, 3),
+                     round(plan.W, 3), round(plan.top, 3), round(hd - front, 3)],
+            "roof": [round((x0 + x1) / 2, 3), round((plan.top + plan.peak) / 2, 3), round(-(y0 + y1) / 2, 3),
+                     round(x1 - x0, 3), round(plan.peak - plan.top, 3), round(y1 - y0, 3)],
+        })
+    trees = [{"kind": t["kind"], "x": t["x"], "z": round(-t["y"], 3), "turn": t["turn"],
+              "scale": [t["trunk"]] * 3 if t["kind"] == "palm" else [t["canopy"], t["trunk"], t["canopy"]]}
+             for t in data["trees"]]
+    roads = [{"id": r["id"], "class": r["class"], "width": r["width"],
+              "reach": round(r["width"] / 2 + r["sidewalk"] + r["gutter"], 3),
+              "points": [[x, round(-y, 3)] for x, y in r["points"]]} for r in data["roads"]]
+    places = {name: {"what": p["what"], "x": p["x"], "z": round(-p["y"], 3), "facing": p["facing"],
+                     "turn": round(math.radians(180.0 - p["facing"]), 4)}
+              for name, p in data.get("places", {}).items()}
+    return {
+        "about": "Made by blender/scripts/build_map.py from " + config["data"] + ", with " + config["glb"] + ". Don't "
+                 "edit it by hand. Godot's coordinates: metres from " + data["anchor"]["name"] + ", x is +X (east), "
+                 "z is +Z (south), and turns are around +Y, in radians.",
+        "credit": data["credit"], "name": data["name"], "anchor": data["anchor"]["name"],
+        "walkable": data["walkable"], "margin": data["margin"], "tile": data["tile"],
+        "houses": houses, "trees": trees, "roads": roads, "places": places, "landmarks": data["landmarks"],
+    }
+
+
+def export_glb(path, objects):
+    """Saves `objects` as one .glb file for Godot: each house in two pieces
+    (house_<id> and far_<id>), the roads (roads_<i>_<j>), and one tree of each
+    kind (tree_<kind>), which the game copies to every tree's spot."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True, export_apply=True,
+                              export_animations=False, export_materials="EXPORT", export_vertex_color="MATERIAL",
+                              export_cameras=False, export_lights=False)
+    bpy.ops.object.select_all(action="DESELECT")
+
+
 def main():
     config_path = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
     root = config_path.parents[2]  # the repo root (kayayo/)
@@ -732,35 +870,42 @@ def main():
         return collections[(i, j)]
 
     build_ground(data, palette, material, town)
-    totals, kinds, problems = 0, {}, []
+    totals, far_totals, kinds, problems, built, exported = 0, 0, {}, [], [], []
     for house in data["buildings"]:
         mesh, plan = build_house(house, palette)
         if plan.wall_w < 1.0 or plan.wall_d < 1.0:
             problems.append(f"house {house['id']} is too small to build ({plan.wall_w:.1f} x {plan.wall_d:.1f} m)")
             continue
         i, j = house["tile"]
-        obj = mesh.to_object(f"house_{house['id']}", material, collection_for(i, j))
         r = house["rect"]
-        obj.location = (r["x"], r["y"], 0.0)
-        obj.rotation_euler = (0.0, 0.0, r["angle"])
+        far_mesh = build_far(plan, palette)
+        for piece, name in ((mesh, "house"), (far_mesh, "far")):
+            obj = piece.to_object(f"{name}_{house['id']}", material, collection_for(i, j))
+            obj.location = (r["x"], r["y"], 0.0)
+            obj.rotation_euler = (0.0, 0.0, r["angle"])
+            obj.hide_render = name == "far"  # the check pictures show the houses close up
+            exported.append(obj)
+        built.append((house, plan))
         tris = mesh.triangles()
         totals += tris
+        far_totals += far_mesh.triangles()
         k = kinds.setdefault(house["style"]["kind"], [0, 0, 0])
         k[0] += 1
         k[1] += tris
         k[2] = max(k[2], tris)
     road_objects = build_roads(data, palette, tile, material, town)
     road_tris = sum(t for _, t in road_objects)
+    exported += [obj for obj, _ in road_objects]
     forest = bpy.data.collections.new("trees")
     town.children.link(forest)
     tree_tris = place_trees(data, palette, material, forest)
 
-    print(f"MAP built {len(data['buildings']) - len(problems)} houses in {len(collections)} tiles, "
+    print(f"MAP built {len(built)} houses in {len(collections)} tiles, "
           f"and {len(road_objects)} road pieces, in {time.time() - started:.1f} s")
     for kind, (count, tris, most) in sorted(kinds.items()):
         print(f"MAP   {kind:7s} {count:4d}, {tris / count:5.0f} triangles each on average (most {most})")
-    print(f"MAP triangles: houses {totals:,}, roads {road_tris:,}, all {totals + road_tris + 4:,}; "
-          f"{len(data['trees'])} trees, from one mesh per kind ({tree_tris})")
+    print(f"MAP triangles: houses {totals:,} close up and {far_totals:,} far away ({far_totals / max(totals, 1):.0%}), "
+          f"roads {road_tris:,}; {len(data['trees'])} trees, from one mesh per kind ({tree_tris})")
     for p in problems:
         print("MAP PROBLEM", p)
 
@@ -769,6 +914,17 @@ def main():
     blend = root / config["blend"]
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
     print(f"MAP saved {blend.relative_to(root)} ({blend.stat().st_size // 1024} KB) in {time.time() - started:.1f} s")
+
+    # For the game: the town as a .glb, and what the game needs to know about it.
+    prototypes = [obj for obj in forest.objects if obj.name in (f"tree_{k}" for k in tree_tris)]
+    for obj in prototypes:
+        obj.location = (0.0, 0.0, 0.0)
+    glb = root / config["glb"]
+    export_glb(glb, exported + prototypes)
+    town_file = root / config["town"]
+    town_file.write_text(json.dumps(town_data(config, data, built), indent=1, ensure_ascii=False) + "\n")
+    print(f"MAP for the game: {glb.relative_to(root)} ({glb.stat().st_size // 1024} KB) and "
+          f"{town_file.relative_to(root)} ({town_file.stat().st_size // 1024} KB)")
     if problems:
         sys.exit(1)
 

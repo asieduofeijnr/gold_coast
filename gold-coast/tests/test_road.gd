@@ -1,14 +1,17 @@
 extends TestCase
 ## Checks the road's traffic, and the trotro station's sign:
 ## - the trotro is the cream one with the blue stripe: its four wheels turn as
-##   it drives, its sliding door opens at a station and closes after, and its
-##   sayings fit on it
+##   it drives along the main road, its sliding door opens at a station and
+##   closes after, and its sayings fit on it
 ## - the Uber, a silver Toyota Yaris with Uber stickers, drives through town the
 ##   other way, in the other lane, turning its wheels, and leaves at the far
 ##   end. It honks and waits for anyone standing in its way, and it's solid.
+## Distances along a road are a vehicle's `distance` along its route.
 ## - a station's sign is wide enough for its words, and clear of its shelter
 
 const MAIN_SCENE := preload("res://scenes/main/main.tscn")
+## The town's main road (its OpenStreetMap id), which the trotro and the Uber drive.
+const MAIN_ROAD := "170318133"
 
 
 func run_tests() -> void:
@@ -56,7 +59,7 @@ func _check_trotro(main: Node) -> void:
 	var stops := []
 	trotro.stopped.connect(func(station: TrotroStation) -> void: stops.append(station), CONNECT_ONE_SHOT)
 	trotro.make_trip()
-	await wait_until(func() -> bool: return trotro.global_position.x < trotro.start_x - 6.0, 10.0)
+	await wait_until(func() -> bool: return trotro.distance > 6.0, 10.0)
 	check(absf(wheels[0].rotation.x - turned) > 3.0, "  ...its wheels turn as it drives")
 	var stopped: bool = await wait_until(func() -> bool: return not stops.is_empty(), 30.0)
 	await wait_physics_frames(40)
@@ -81,25 +84,42 @@ func _check_uber(main: Node) -> void:
 	var turned := wheels[0].rotation.x
 	uber.make_trip()
 	await wait_physics_frames(30)
-	var east := -uber.global_basis.z # its front
-	check(uber.visible and uber.global_position.x > uber.start_x and east.x > 0.99
-			and uber.global_position.z > 0.0 and trotro.global_position.z < 0.0,
-			"the Uber comes along the road from the west, facing east, in the other lane from the trotro's")
-	await wait_until(func() -> bool: return uber.global_position.x > -20.0, 15.0)
+	var road := (main.get_node("TownMap") as TownMap).road_points(MAIN_ROAD)
+	var westward := (road[0] - road[-1]).normalized() # the road's points go from west to east
+	check(uber.visible and uber.distance > 0.0 and uber.forward().dot(westward) > 0.9
+			and _side_of(uber.global_position, road) != _side_of(trotro.route.point_at(uber.route.length() - uber.distance), road),
+			"the Uber comes along the main road from the east, facing west, in the other lane from the trotro's")
+	await wait_until(func() -> bool: return uber.distance > 40.0, 15.0)
 	check(wheels.size() == 4 and absf(wheels[0].rotation.x - turned) > 3.0, "  ...its wheels turn as it drives")
 
 	var honks := [0]
 	uber.honked.connect(func() -> void: honks[0] += 1)
-	teleport(player, Vector3(uber.global_position.x + 14.0, 0.05, uber.global_position.z)) # standing in its lane
+	teleport(player, uber.route.point_at(uber.distance + 14.0) + Vector3(0.0, 0.05, 0.0)) # standing in its lane
 	var honked: bool = await wait_until(func() -> bool: return honks[0] > 0, 10.0)
 	await wait_until(func() -> bool: return uber.speed < 0.1, 5.0) # it brakes from 7 m/s
 	await wait_physics_frames(30)
-	var gap := player.global_position.x - uber.global_position.x
+	var gap := (player.global_position - uber.global_position).dot(uber.forward())
 	check(honked and uber.speed < 0.1 and gap > Car.SIZE.z / 2.0 + 0.5,
 			"someone standing in its lane makes the Uber honk and wait, %.1f m away" % gap)
-	teleport(player, Vector3(player.global_position.x, 0.05, 5.0)) # onto the pavement
-	var gone: bool = await wait_until(func() -> bool: return uber.state == Vehicle.State.AWAY, 30.0)
+	teleport(player, main.call("start_spot")) # off the road
+	var gone: bool = await wait_until(func() -> bool: return uber.state == Vehicle.State.AWAY, 60.0) # the whole road: 342 m
 	check(gone and not uber.visible, "  ...and once the road is clear, it carries on and drives off the far end")
+
+
+# Which side of the road `point` is on (+1 or -1), from the road's middle line.
+func _side_of(point: Vector3, road: PackedVector3Array) -> float:
+	var best := INF
+	var side := 0.0
+	for i in range(1, road.size()):
+		var a := Vector2(road[i - 1].x, road[i - 1].z)
+		var b := Vector2(road[i].x, road[i].z)
+		var p := Vector2(point.x, point.z)
+		var t := clampf((p - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+		var away := p.distance_to(a + (b - a) * t)
+		if away < best:
+			best = away
+			side = signf((b - a).cross(p - a))
+	return side
 
 
 # Every node of class `type_name` in `node`'s tree, counting parts scripts made

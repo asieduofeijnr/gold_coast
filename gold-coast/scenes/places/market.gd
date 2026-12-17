@@ -63,8 +63,7 @@ func _ready() -> void:
 			_sellers.append(child)
 	_sellers.append(trader)
 	_update_sellers(true)
-	# Wait a frame, so every DeliverySpot in the world is ready to be chosen.
-	make_offer.call_deferred()
+	_first_offer()
 
 
 ## Everyone who sells at the market, in the order they go home.
@@ -114,9 +113,20 @@ func make_offer(destination: DeliverySpot = null) -> void:
 		offer.phone_place = destination.phone_name
 		offer.receiver = destination.receiver
 		offer.payer = PAYER
-		offer.pay = destination.pay
-		offer.minutes = destination.minutes
+		# The further it is to walk, the more time she has and the more it pays.
+		offer.pay = destination.pay_from(load_pile_spot())
+		offer.minutes = destination.minutes_from(load_pile_spot())
 	_update_sign()
+
+
+# The first load is ready once every DeliverySpot is in the world and the
+# walkable area is ready (a couple of physics steps), so its pay comes from
+# the real walk.
+func _first_offer() -> void:
+	for i in 2:
+		await get_tree().physics_frame
+	if offer == null:
+		make_offer()
 
 
 func _on_hire_spot_used(_user: Node3D) -> void:

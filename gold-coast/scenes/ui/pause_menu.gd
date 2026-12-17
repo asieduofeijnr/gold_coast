@@ -32,6 +32,7 @@ const HOW_TO_PLAY := [
 	["RENT: GH₵140", "EVERY MONDAY.", "EAT WELL!"],
 	["M OR ESC:", "THIS MENU.", "SAVE ANYTIME!"],
 	["FULL CLOUD:", "SAVED ONLINE.", "EMPTY: NOT YET"],
+	["MAP DATA FROM", "OPENSTREETMAP", "CONTRIBUTORS"],
 ]
 ## How dark the game gets behind the phone while the menu is open.
 const SHADE := 0.35

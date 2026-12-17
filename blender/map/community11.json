@@ -1,7 +1,7 @@
 {
   "name": "community11",
   "title": "Community 11, Tema",
-  "about": "The settings for one area of the map. map_prepare.py reads them, then build_map.py. Distances are in metres. x is east and y is north, measured from the anchor (in Godot, x is +X and y is -Z).",
+  "about": "The settings for one area of the map. map_prepare.py reads them, then build_map.py. Distances are in metres. x is east and y is north, measured from the anchor (in Godot, x is +X and y is -Z). Compass directions are in degrees: 0 north, 90 east, 180 south, 270 west.",
   "source": "sketch/maps/map.osm",
   "credit": "Map data © OpenStreetMap contributors",
   "anchor": {"name": "Community 11 Station", "osm_node": 4400503924, "lat": 5.6644575, "lon": -0.0276407},
@@ -13,10 +13,48 @@
   "check_map": "blender/map/check_map.png",
   "renders": "blender/map/renders",
   "blend": "blender/map/community11.blend",
+  "glb": "gold-coast/art/models/map/community11.glb",
+  "town": "gold-coast/art/models/map/community11_town.json",
   "cameras": {
     "station": {"x": 0, "y": 0, "size": 20, "what": "the trotro station, at the game's usual zoom"},
     "station_wide": {"x": 0, "y": 0, "size": 50, "what": "the same spot, zoomed out as far as the game goes"},
     "street": {"x": -60, "y": 70, "size": 20, "what": "a street of houses north-west of the station"},
     "overview": {"x": 0, "y": 0, "size": 0, "what": "the whole area from straight above"}
+  },
+  "commercial": {
+    "about": "What the user said on 2026-12-17: the long buildings around the station are commercial, so it's a commercial area with the market. Long buildings (long_side metres or more, and at least ratio times as long as they're deep) within radius metres of the station are rows of stores.",
+    "center": [0, 0],
+    "radius": 100,
+    "long_side": 9,
+    "ratio": 1.8
+  },
+  "known": {
+    "about": "Buildings the user has said what they are, by OpenStreetMap id (the last digits are on the check map). 'what' is a note; kind (house, stores, block, kiosk or shed), floors and roof (hip, gable, shed or flat) set its style.",
+    "1380997973": {"what": "a shopping block by the station (the commercial area)", "kind": "stores", "floors": 2, "roof": "flat"}
+  },
+  "places": {
+    "about": "Where the game's own places stand on the real streets. Each one is moved there as a whole: its building and everything that goes with it (the people, the signs, the spot where loads go). at: where its middle goes (x, y); facing: the compass direction of its local +Z (for a building, its front); building: take that OpenStreetMap building's plot instead (its middle and the way it faces). footprint: across, deep, and how far its middle is ahead of 'at' along its facing. Real buildings standing on a footprint are left out of the town.",
+    "home": {"what": "the compound house: her room, and Auntie Adwoa", "building": 1379202393, "footprint": [11.6, 11, 0.75]},
+    "apartment_block": {"what": "Adom Court, the apartment block", "building": 1381001422, "footprint": [10, 10, 0.75]},
+    "provisions_store": {"what": "Uncle Kofi's provisions store, God Is Great Enterprise", "at": [-20.09, 20.27], "facing": 164.64, "footprint": [7, 9, 1.5]},
+    "momo_kiosk": {"what": "Yaw's mobile money kiosk", "at": [-0.19, 23.35], "facing": 164.64, "footprint": [6.5, 6, 1.0]},
+    "college": {"what": "Sankofa Training College", "at": [23.42, 35.54], "facing": 164.64, "footprint": [13, 13.5, 2.3]},
+    "billboard": {"what": "the AKWAABA! billboard", "at": [14.64, 25.97], "facing": 139.64, "footprint": [5, 2, 0]},
+    "station": {"what": "Community 11 Station, where the trotro stops (its shelter is by the road; local +Z points at the road)", "at": [-2.8, 10.19], "facing": 344.64, "footprint": [9, 3, -1.1]},
+    "west_stop": {"what": "the trotro stop further west along the main road", "at": [-62.61, -6.14], "facing": 344.64, "footprint": [5, 3, -1.1]},
+    "market": {"what": "Madam Serwaa's market, in the station's yard (its sign faces the road, so local +Z points away from it)", "at": [9.22, 2.29], "facing": 164.64, "footprint": [22, 11.5, 2.2]},
+    "chop_bar": {"what": "Maame Esi's chop bar, on the west side of the station's yard", "at": [-12.23, -2.67], "facing": 74.64, "footprint": [12, 13, 2.75]},
+    "school": {"what": "Nkabom M/A Basic School, on the open lot north-west of the station, with its yard in front (football and ampe)", "at": [-46.5, 24.0], "facing": 90, "footprint": [16, 23, 8.5]}
+  },
+  "spots": {
+    "about": "Other things the game puts on the map, with no plot of their own (map_places.py moves them): at (x, y), and facing, the compass direction of their local +Z.",
+    "power_line": {"what": "the poles and street lamps along the station side of the main road (it runs along its local +X)", "at": [7.24, 11.39], "facing": 164.64},
+    "power_line_west": {"what": "more poles and street lamps, from the trotro stop west of the station to the chop bar (5 of them)", "at": [-57.37, -6.36], "facing": 164.64},
+    "goat": {"what": "a goat wandering on the open ground by the service road, east of the station", "at": [54.0, -12.0], "facing": 180},
+    "edges": {
+      "about": "Where townspeople walk in and out of the neighborhood: up the streets that lead away from the station.",
+      "WestRoad": [-74.75, -11.03], "WestPath": [-77.53, -0.9], "EastRoad": [74.72, 30.03], "EastPath": [71.93, 40.15],
+      "South": [-1.5, -55.3], "SouthEast": [70.0, -17.7]
+    }
   }
 }

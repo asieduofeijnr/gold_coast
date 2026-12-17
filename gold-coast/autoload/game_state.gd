@@ -85,9 +85,14 @@ const REMINDER_TIME := 18.0 * 60.0
 ## Who course fees go to, as the phone's texts show it.
 const COLLEGE := "COLLEGE"
 ## Bump this when the save file's layout changes, so old saves aren't misread.
-## (Older saves still load: version 1 from before the training college, and
-## version 2 from before saving anywhere.)
-const SAVE_VERSION := 3
+## (Older saves still load: version 1 from before the training college,
+## version 2 from before saving anywhere, and version 3 from the first town,
+## before the real map: their spots are in a town that's gone, so she carries
+## on at home, at her door, and a load on her head gets a fresh time limit.)
+const SAVE_VERSION := 4
+## The first save version made on the real map (Community 11): older saves'
+## spots are in the first town.
+const MAP_SAVE_VERSION := 4
 ## The game's save file: named for Gold Coast, so other Godot games played in
 ## the same web browser (which share its storage) never mix with it.
 const SAVE_FILE := "user://gold_coast_save.json"
@@ -589,14 +594,17 @@ func load_game() -> bool:
 				skills.append(skill)
 	_jobs_today = _whole_numbers(data.get("jobs_today", {}))
 	_jobs_day = int(data.get("jobs_day", 0))
+	var on_the_map := int(data.version) >= MAP_SAVE_VERSION
 	var spot: Variant = data.get("player")
-	if spot is Dictionary:
+	if spot is Dictionary and on_the_map: # (an older save's spot is in the first town: she's at home)
 		player_position = Vector3(float(spot.get("x", 0.0)), float(spot.get("y", 0.0)), float(spot.get("z", 0.0)))
 		player_facing = float(spot.get("facing", 0.0))
 		spot_loaded = true
 	var carried: Variant = data.get("delivery")
 	if carried is Dictionary:
 		delivery = Delivery.from_save(carried)
+		if not on_the_map:
+			delivery.due = now() + delivery.minutes # from home now, so a fresh start
 	load_changed.emit(delivery) # the phone, the ring, and the arrow catch up (with or without a load)
 	if data.get("sleeping", false):
 		_fall_asleep(data.get("passed_out", false), data.get("in_bed", false))

@@ -22,6 +22,9 @@ extends Control
 signal started(continuing: bool)
 
 const SIGN := Rect2(430.0, 88.0, 650.0, 300.0)
+## Where the town comes from, as the map's license asks, at the bottom of the
+## screen (see CREDITS.md).
+const MAP_CREDIT := "Community 11, Tema  ·  Map data © OpenStreetMap contributors"
 ## Where the sign goes while the account card is showing: on the left.
 const ACCOUNT_SIGN := Rect2(40.0, 110.0, 570.0, 263.0)
 
@@ -255,6 +258,8 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var paper := Palette.color(Palette.ColorName.PAPER)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.07, 0.04, 0.02, 0.62)) # dim the town behind
+	draw_string(font, Vector2(0.0, size.y - 14.0), MAP_CREDIT, HORIZONTAL_ALIGNMENT_CENTER, size.x, 13,
+			Palette.color(Palette.ColorName.PLINTH_LIGHT))
 	if _account.is_open():
 		_draw_sign(ACCOUNT_SIGN)
 		draw_string(font, Vector2(ACCOUNT_SIGN.position.x, ACCOUNT_SIGN.end.y + 40.0),

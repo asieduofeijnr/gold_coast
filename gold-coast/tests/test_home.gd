@@ -70,7 +70,7 @@ func _check_bed() -> void:
 
 func _check_clicking_home() -> void:
 	GameState.set_needs(80.0, 50.0)
-	teleport(_player, Vector3(-20.0, 0.05, 1.0))
+	teleport(_player, _home.door.global_position + Vector3(5.0, 0.05, 4.0)) # out in her front yard
 	await wait_physics_frames(40) # let the camera catch up with her
 	var camera := _main.get_node("IsoCamera") as Camera3D
 	var box := (_main.get_node("Buildings/CompoundHouse") as Building).bounds()
@@ -83,7 +83,7 @@ func _check_clicking_home() -> void:
 
 func _check_mosquitoes() -> void:
 	GameState.set_needs(80.0, 10.0)
-	teleport(_player, Vector3(0.0, 0.05, 8.0))
+	teleport(_player, _home.door.global_position + Vector3(4.0, 0.05, 9.0)) # out by the road
 	await wait_physics_frames(3)
 	await press_action("sleep")
 	var asleep_outside := GameState.sleeping and not GameState.in_bed

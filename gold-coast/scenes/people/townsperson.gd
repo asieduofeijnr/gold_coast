@@ -231,14 +231,14 @@ func _animate(speed: float) -> void:
 ## Makes `player` (a character's animations) only move while `character` is on
 ## the screen. With fifty people in town, animating them all every frame was
 ## the game's biggest cost, so people off the screen (or hidden) hold still
-## until the camera can see them again. They keep walking their routes.
+## until the camera can see them again. They keep walking their routes. On the
+## screen but far from where the camera looks, they move a quarter as often,
+## with no shadow (see CharacterDetail).
 static func _animate_only_on_screen(character: Node3D, player: AnimationPlayer) -> void:
-	var on_screen := VisibleOnScreenNotifier3D.new()
-	on_screen.aabb = AABB(Vector3(-0.6, 0.0, -0.6), Vector3(1.2, 2.3, 1.2))
-	on_screen.screen_entered.connect(func() -> void: player.active = true)
-	on_screen.screen_exited.connect(func() -> void: player.active = false)
-	character.add_child(on_screen, false, Node.INTERNAL_MODE_FRONT)
-	player.active = false # until the camera first sees them
+	var detail := CharacterDetail.new()
+	detail.name = "Detail"
+	character.add_child(detail, false, Node.INTERNAL_MODE_FRONT)
+	detail.setup(character, player)
 
 
 func _play(animation: StringName) -> void:

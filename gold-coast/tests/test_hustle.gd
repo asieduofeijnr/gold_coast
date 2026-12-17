@@ -85,10 +85,14 @@ func _check_in_game() -> void:
 	await _load_main()
 	var store := _main.get_node("DeliverySpots/ToProvisionsStore") as DeliverySpot
 	var hire := _market.hire_spot
+	# What the store's loads pay and how long she has: from how far it is to walk there.
+	var pay := store.pay_from(_market.load_pile_spot())
+	var minutes := store.minutes_from(_market.load_pile_spot())
 
 	_market.make_offer(store)
 	await _go_to(hire)
-	check(_player.focus == hire and hire.get_sign().text.begins_with("Carry ") and hire.get_sign().text.ends_with("+GH₵14.00"),
+	check(_player.focus == hire and hire.get_sign().text.begins_with("Carry ")
+			and hire.get_sign().text.ends_with("+" + Format.cedis(pay)),
 			"at the market, Madam Serwaa offers a load to carry: %s" % hire.get_sign().text)
 	await press_action("interact")
 	await wait_physics_frames(30)
@@ -97,7 +101,7 @@ func _check_in_game() -> void:
 	check(_model.animation_player.current_animation == "carry_idle", "  ...and she steadies it with one hand")
 	check(_market.trader.saying().begins_with("Take the") and "Uncle Kofi" in _market.trader.saying(),
 			"  ...Madam Serwaa says where it goes: \"%s\"" % _market.trader.saying())
-	check(_phone.screen_day == "TO STORE" and _phone.screen_title == "28 MIN LEFT",
+	check(_phone.screen_day == "TO STORE" and _phone.screen_title == "%d MIN LEFT" % minutes,
 			"  ...the phone shows where it's going and the time left: %s / %s" % [_phone.screen_day, _phone.screen_title])
 	var marked := []
 	for spot in _main.get_node("DeliverySpots").get_children():
@@ -111,7 +115,7 @@ func _check_in_game() -> void:
 	check(_player.focus == null and not counter.is_sign_showing(),
 			"with a load on her head, she can't use other things, like the Chop Bar's stall")
 
-	teleport(_player, Vector3(0.0, 0.05, 2.0))
+	teleport(_player, (_main.get_node("Home") as Home).door.global_position + Vector3(3.0, 0.05, 6.0)) # open ground
 	await wait_physics_frames(5)
 	var start := _player.global_position
 	Input.action_press("move_right")
@@ -137,10 +141,10 @@ func _check_in_game() -> void:
 	check(_player.focus == store and store.get_sign().text == "Deliver the " + goods,
 			"at the store, its sign says: %s" % store.get_sign().text)
 	await press_action("interact")
-	check(GameState.money == money + 1400 and GameState.delivery == null and not _model.is_carrying(),
-			"delivering it in time pays GH₵14.00, and the headpan comes off")
+	check(GameState.money == money + pay and GameState.delivery == null and not _model.is_carrying(),
+			"delivering it in time pays %s, and the headpan comes off" % Format.cedis(pay))
 	var text := _phone.shown_sms()
-	check(text.size() == 4 and text[0] == "RECEIVED" and text[1] == "GH₵14.00" and text[2] == "FROM SERWAA",
+	check(text.size() == 4 and text[0] == "RECEIVED" and text[1] == Format.cedis(pay) and text[2] == "FROM SERWAA",
 			"  ...by mobile money, with a text: %s" % " / ".join(text))
 	check(store.saying().begins_with("Ayekoo"), "  ...and Uncle Kofi says \"%s\"" % store.saying())
 	check(not store.is_marked() and _market.offer != null, "  ...the ring goes, and Madam Serwaa has the next load ready")
@@ -149,12 +153,12 @@ func _check_in_game() -> void:
 	_market.make_offer(store)
 	await _go_to(hire)
 	await press_action("interact")
-	GameState.advance(40.0)
+	GameState.advance(minutes + 5.0)
 	check(_phone.screen_title == "LATE! HURRY", "when the time runs out, the phone says LATE! HURRY")
 	await _go_to(store)
 	await press_action("interact")
-	check(GameState.money == money + 700 and "late" in store.saying(),
-			"delivering late pays half (GH₵7.00), and Uncle Kofi says \"%s\"" % store.saying())
+	check(GameState.money == money + pay / 2 and "late" in store.saying(),
+			"delivering late pays half (%s), and Uncle Kofi says \"%s\"" % [Format.cedis(pay / 2), store.saying()])
 
 	money = GameState.money
 	await _go_to(hire)
@@ -168,13 +172,13 @@ func _check_in_game() -> void:
 	_market.make_offer(store)
 	await _go_to(hire)
 	await press_action("interact")
-	teleport(_player, Vector3(-12.0, 0.05, 2.0))
+	teleport(_player, store.global_position + Vector3(5.0, 0.05, 3.0)) # along the road from the store
 	await wait_physics_frames(40) # let the camera catch up with her
 	var camera := _main.get_node("IsoCamera") as Camera3D
 	var box := (_main.get_node("Buildings/ProvisionsStore") as Building).bounds()
 	await click_at(camera.unproject_position(Vector3(box.get_center().x, box.end.y - 0.4, box.get_center().z)))
 	var delivered: bool = await wait_until(func() -> bool: return GameState.delivery == null, 10.0)
-	check(delivered and GameState.money == money + 1400,
+	check(delivered and GameState.money == money + pay,
 			"with a load, clicking the store walks her there and hands it over")
 
 	GameState.set_time(1, 18 * 60.0 + 5.0)
@@ -236,15 +240,16 @@ func _check_a_whole_day() -> void:
 
 
 # One trip: take a load at the market, walk there (the clock moves on), hand it
-# over, and walk back.
+# over, and walk back (a little quicker, without the load).
 func _carry_a_load(spot: DeliverySpot) -> void:
 	_market.make_offer(spot)
 	await _go_to(_market.hire_spot)
 	await press_action("interact")
-	_walk_for(spot.minutes * 0.7)
+	var walk := spot.walk_from(_market.load_pile_spot())
+	_walk_for(walk / DeliverySpot.CARRYING_METRES_PER_MINUTE)
 	await _go_to(spot)
 	await press_action("interact")
-	_walk_for(15.0)
+	_walk_for(walk / _player.walk_speed)
 
 
 # Buys dish number `dish` at the chop bar and waits until she's eaten it.

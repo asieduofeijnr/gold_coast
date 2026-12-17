@@ -74,3 +74,26 @@ func move_mouse_to(screen_position: Vector2) -> void:
 	event.position = screen_position
 	get_viewport().push_input(event, true)
 	await get_tree().process_frame
+
+
+## Holds the movement keys part way down, as a joystick would, so the player
+## walks along `direction` (flat, in the world) whichever way the camera faces.
+## release_walk_keys() lets go.
+func hold_walk_keys(direction: Vector3) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var forward := Vector3(-camera.global_basis.z.x, 0.0, -camera.global_basis.z.z).normalized()
+	var right := Vector3(camera.global_basis.x.x, 0.0, camera.global_basis.x.z).normalized()
+	var way := Vector3(direction.x, 0.0, direction.z).normalized()
+	var across := way.dot(right)
+	var back := -way.dot(forward) # the keys' y: -1 is forward (W), +1 is back (S)
+	for key: Array in [[&"move_right", across], [&"move_left", -across], [&"move_back", back], [&"move_forward", -back]]:
+		if key[1] > 0.0:
+			Input.action_press(key[0], key[1])
+		else:
+			Input.action_release(key[0])
+
+
+## Lets go of the movement keys (see hold_walk_keys()).
+func release_walk_keys() -> void:
+	for action in [&"move_right", &"move_left", &"move_back", &"move_forward"]:
+		Input.action_release(action)

@@ -6,7 +6,7 @@ extends Node3D
 ## The game saves when she goes to bed at home, or from the phone's menu.
 ## Logged in, she shares the town with the other players online (TownPlayers).
 
-# Where she stands at the start of a new game.
+# Where she stands at the start of a new game: just outside her home's door.
 var _start_spot: Vector3
 var _start_facing := 0.0
 
@@ -37,6 +37,11 @@ func _ready() -> void:
 	# ("new": GameState was reset before this scene loaded.)
 
 
+## Where she stands at the start of a new game: just outside her home's door.
+func start_spot() -> Vector3:
+	return _start_spot
+
+
 ## Starts again: carrying on from the saved game ("load"), or a new game
 ## ("new"). The scene loads again, so the whole town starts afresh.
 func restart(how: String) -> void:
@@ -53,7 +58,9 @@ func restart(how: String) -> void:
 
 
 ## After loading a saved game, she's back where she was: in her bed at home
-## (asleep, until she's rested), or on the spot where the game was saved.
+## (asleep, until she's rested), or on the spot where the game was saved. A
+## save with no spot on this map (from before saving anywhere, or from the
+## first town) has her at home, outside her door.
 func continue_from_save() -> void:
 	if GameState.in_bed:
 		var door := ($Home as Home).door
@@ -61,6 +68,8 @@ func continue_from_save() -> void:
 		player.act_at(door, &"", Callable())
 	elif GameState.spot_loaded:
 		player.place(GameState.player_position, GameState.player_facing)
+	else:
+		player.place(_start_spot, _start_facing)
 	($IsoCamera as IsoCamera).snap()
 
 

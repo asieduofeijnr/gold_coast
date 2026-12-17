@@ -44,11 +44,12 @@ func run_tests() -> void:
 			"they're all back and set up by 06:00, when the market opens")
 
 	var signboard := main.get_node("Market/MarketSign") as Signboard
+	# The camera looks along its -Z, so its +Z, flat on the ground, points back toward it.
 	var camera := main.get_node("IsoCamera") as Camera3D
-	var to_camera := camera.global_position - signboard.global_position
+	var to_camera := Vector2(camera.global_basis.z.x, camera.global_basis.z.z).normalized()
 	var facing := signboard.global_basis.z
 	check(signboard.text.ends_with("MARKET") and signboard.text != "MARKET" and signboard.post_height > 2.0
-			and Vector2(facing.x, facing.z).dot(Vector2(to_camera.x, to_camera.z).normalized()) > 0.5,
+			and Vector2(facing.x, facing.z).normalized().dot(to_camera) > 0.5,
 			"the market's name is on a painted sign on posts, facing the camera: \"%s\"" % signboard.text)
 	var floating := 0
 	for child in _market.get_children(true):

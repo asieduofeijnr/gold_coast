@@ -18,6 +18,9 @@ func run_tests() -> void:
 
 	await wait_physics_frames(SETTLE_STEPS)
 	check(_is_standing(), "player starts standing on the ground")
+	# Out into her front yard, with room to walk every way (her door has her house behind it).
+	teleport(_player, (main.get_node("Home") as Home).door.global_position + Vector3(2.0, 0.05, 6.0))
+	await wait_physics_frames(SETTLE_STEPS)
 
 	await _check_direction("move_forward", Vector2.UP, "W / Up walks up the screen")
 	await _check_direction("move_back", Vector2.DOWN, "S / Down walks down the screen")

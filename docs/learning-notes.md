@@ -573,13 +573,26 @@ Plain-language notes on the ideas behind each job, newest at the bottom.
   solid it went round (each shape's kind, place, size and turn). A test makes
   the list again from the town as it is: if something solid has moved since,
   it says what, and to run the tool again.
-- **Two computers, a hair apart.** That list is compared to within 2 cm, not
-  exactly. At first it was a fingerprint of the numbers rounded to the
-  centimetre, and GitHub's Linux machine failed the tests while this Mac passed
-  them. The likely reason: different computers can work out the same sum a
-  tiny bit differently (in the last digit), and with thousands of numbers,
-  some land right on a rounding edge and round the other way. Comparing with
-  a tolerance is how tests stay the same everywhere.
+- **A slower computer shows up timing.** Every test passed on this Mac, but
+  GitHub's computer (which runs them before each upload to itch.io) failed
+  five. Its run's log needs a login to read, so the workflow now posts every
+  failed check as a note on the run, which anyone can read. They were all
+  about timing, not the map:
+  - Godot works out its walking map (the walkable area, joined up) on a
+    separate *thread*, alongside the game. The real town's is big, and on a
+    busier computer it wasn't ready when the tests asked for a path, so she
+    didn't walk. It's now worked out in step with the game (as the web
+    version always did, since it has no threads), ready after two physics
+    steps on any computer.
+  - When a frame takes long, Godot runs several *physics steps* one after
+    another to catch up, then one *frame update* (`_process`). A test that
+    waited three physics steps and then looked at the sun (which moves in the
+    frame update) saw where it was before. It waits for a frame update too.
+  - Running every test with the frame rate held down to 10 a second (Godot's
+    `--max-fps`) makes this happen on purpose, to find such tests here.
+  - To be safe, the walkable area's list is compared to within 2 cm, not as
+    an exact fingerprint of rounded numbers: two computers can work out the
+    same sum a hair apart.
 - **Following a road.** The trotro and the Uber used to drive along a straight
   line. Now each follows a *curve* (a Curve3D) made from the real road's middle
   line, moved over into the lane on the right (Ghana drives on the right). A

@@ -104,3 +104,7 @@ func _check_sun_and_phone() -> void:
 func _go_to(minutes: float) -> void:
 	GameState.set_time(1, minutes)
 	await wait_physics_frames(3)
+	# The sun moves in the frame's update, which a busy computer can run after
+	# several physics steps at once: wait for one, too.
+	await get_tree().process_frame
+	await get_tree().process_frame

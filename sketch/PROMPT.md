@@ -984,8 +984,7 @@ of peeling plaster. Flat colors, simple shapes.
     (`tests/bake_walkable_area.tscn`) and saved as
     `scenes/main/walkable_area.res`, with a list of everything solid it went
     round; `test_map.gd` fails if anything solid has moved more than 2 cm since
-    (not exactly: GitHub's Linux machine works positions out a hair apart from
-    this Mac).
+    (not exactly: two computers can work positions out a hair apart).
   - **Loads** pay for the walk: `DeliverySpot.pay_from()` and `minutes_from()`
     take the real path from the market's load pile (81 pesewas a minute of
     walking, and 1.6 times as long as the walk takes, plus a minute: the first
@@ -1364,6 +1363,22 @@ $GODOT --path . --rendering-method gl_compatibility res://tests/speed_walk.tscn 
 - **`surface_get_array_len()`** is only on ArrayMesh (like an imported model),
   not on the built-in shapes (BoxMesh, SphereMesh): count the vertices of
   `surface_get_arrays()` instead (see `Shapes.merge()`).
+- **The walking map's thread:** by default Godot joins up the walkable area
+  on a thread of its own, so it may not be ready a few physics steps after the
+  scene starts on a busy computer (GitHub's: clicks went nowhere). The project
+  turns that off (`navigation/world/map_use_async_iterations` and
+  `region_use_async_iterations` are false), so it's ready after two physics
+  steps everywhere, as in the web build, which has no threads.
+- **Physics steps come in bunches:** when a frame is slow, Godot runs several
+  physics steps in a row, then one `_process`. A test that waits physics steps
+  and then reads something `_process` changes (the sun) must wait for a
+  `process_frame` too. To find such tests on the Mac, run the tests with
+  `--max-fps 10` after `--headless`.
+- **GitHub's test results:** the run's log needs a login, but the workflow
+  posts each failed check as a note on the run, readable without one:
+  `curl -s https://api.github.com/repos/asieduofeijnr/gold_coast/check-runs/<id>/annotations`
+  (the id is the job's `check_run_url` in
+  `https://api.github.com/repos/asieduofeijnr/gold_coast/actions/runs/<run>/jobs`).
 - **JSON in the game:** a `.json` file under `gold-coast/` is exported like any
   resource (Godot 4 knows the format), so `FileAccess` can read it in the web
   build too (the town's data, `community11_town.json`).
